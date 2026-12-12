@@ -1,4 +1,5 @@
 import json
+import tempfile
 import threading
 import time
 import unittest
@@ -28,6 +29,8 @@ class TestDashboardUI(unittest.TestCase):
     def setUpClass(cls):
         # Bind to ephemeral port
         cls.server = HTTPServer(("127.0.0.1", 0), AstrovetDashboardHandler)
+        cls.report_directory = tempfile.TemporaryDirectory(prefix="astrovet-ui-tests-")
+        cls.server.report_root = Path(cls.report_directory.name)
         cls.port = cls.server.server_address[1]
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -37,6 +40,8 @@ class TestDashboardUI(unittest.TestCase):
     def tearDownClass(cls):
         cls.server.shutdown()
         cls.server.server_close()
+        cls.thread.join(timeout=5)
+        cls.report_directory.cleanup()
 
     def test_get_index_html(self):
         """Verify dashboard index.html loads and starts with neutral placeholders."""
@@ -205,6 +210,79 @@ class TestDashboardUI(unittest.TestCase):
             self.assertIn("class_or_triage_state", data)
             self.assertIn("plot_url", data)
 
+    def test_browser_vs_cli_parity(self):
+        """Compare the browser upload endpoint with the CLI engine for a real SPOC FITS file."""
+        sample_fits = Path("data/raw/mast/tess_s0023_390651552_spoc_lc.fits")
+        if not sample_fits.is_file():
+            self.skipTest("Optional local SPOC FITS integration fixture is not installed")
+
+        from astrovet.explain.report import vet_and_generate_report
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cli_res = vet_and_generate_report(
+                fits_file=sample_fits,
+                candidate_id="390651552-1-S23",
+                output_dir=tmp_dir,
+                period=1.46644,
+                epoch=1931.1654,
+                duration=1.023,
+                depth=2500.0,
+            )
+            cli_pred = cli_res["prediction"]
+
+            fits_bytes = sample_fits.read_bytes()
+            boundary = "---------------------------974767299852498929531610575"
+            body = (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="{sample_fits.name}"\r\n'
+                f"Content-Type: application/octet-stream\r\n\r\n"
+            ).encode("utf-8") + fits_bytes + (
+                f"\r\n--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="candidate_id"\r\n\r\n390651552-1-S23\r\n'
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="period"\r\n\r\n1.46644\r\n'
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="epoch"\r\n\r\n1931.1654\r\n'
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="duration"\r\n\r\n1.023\r\n'
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="depth"\r\n\r\n2500.0\r\n'
+                f"--{boundary}--\r\n"
+            ).encode("utf-8")
+
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{self.port}/api/upload_and_vet",
+                data=body,
+                headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+                method="POST",
+            )
+
+            with urllib.request.urlopen(req) as resp:
+                self.assertEqual(resp.status, 200)
+                browser_data = json.loads(resp.read().decode("utf-8"))
+
+            self.assertEqual(browser_data["candidate_id"], cli_pred.candidate_id)
+            self.assertAlmostEqual(browser_data["astrovet_raw_score"], cli_pred.astrovet_raw_score, places=4)
+            if cli_pred.calibrated_planet_like_probability is not None:
+                self.assertAlmostEqual(
+                    browser_data["calibrated_planet_like_probability"],
+                    cli_pred.calibrated_planet_like_probability,
+                    places=4,
+                )
+            self.assertEqual(browser_data["class_or_triage_state"], cli_pred.triage_state.value)
+            self.assertEqual(browser_data["baseline_score"], cli_pred.baseline_score)
+
+            # The report fetched by the browser must describe this same run.
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}" + browser_data["report_url"]) as resp:
+                saved_report = resp.read().decode("utf-8")
+            self.assertIn(f"`{cli_pred.astrovet_raw_score:.4f}`", saved_report)
+            self.assertIn(cli_pred.triage_state.value, saved_report)
+            # A second run cannot overwrite the first result's report URL.
+            with urllib.request.urlopen(req) as resp:
+                second = json.loads(resp.read().decode("utf-8"))
+            self.assertNotEqual(browser_data["report_url"], second["report_url"])
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}" + browser_data["report_url"]) as resp:
+                self.assertEqual(saved_report, resp.read().decode("utf-8"))
+
     def test_upload_rejects_empty_file(self):
         boundary = "---------------------------974767299852498929531610575"
         body = (
@@ -223,6 +301,19 @@ class TestDashboardUI(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             urllib.request.urlopen(req)
         self.assertEqual(ctx.exception.code, 400)
+
+    def test_upload_rejects_invalid_ephemeris_instead_of_ignoring_it(self):
+        for field, value in (("period", "nan"), ("duration", "-1"), ("epoch", "abc"), ("depth", "0")):
+            with self.subTest(field=field, value=value):
+                boundary = "astrovet-invalid-input"
+                body = (f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"\r\n\r\n'
+                        f'{value}\r\n--{boundary}--\r\n').encode()
+                request = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/upload_and_vet", data=body,
+                    headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST")
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(request)
+                self.assertEqual(error.exception.code, 400)
+                self.assertIn("must be", json.loads(error.exception.read())["error"])
 
     def test_upload_rejects_invalid_extension(self):
         boundary = "---------------------------974767299852498929531610575"

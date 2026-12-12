@@ -20,4 +20,4 @@ Set-Location -LiteralPath $ProjectRoot
 Write-Host 'Starting ASTROVET with the 11,511-file QLP-trained encoder and its matching vetting head.'
 Write-Host 'Scores are for human review and are not population-wide planet probabilities.'
 Write-Host "Dashboard: http://127.0.0.1:$Port/"
-& py -m astrovet.cli ui --host 127.0.0.1 --port $Port
+& py -3.11 -m astrovet.cli ui --host 127.0.0.1 --port $Port

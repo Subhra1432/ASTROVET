@@ -22,6 +22,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from typing import Any, Dict, Optional, Tuple
+from uuid import uuid4
 
 from astrovet.baseline.adapter import ExoMinerBaselineAdapter
 from astrovet.explain.report import vet_and_generate_report
@@ -72,6 +73,12 @@ def resolve_fusion_model() -> Optional[Path]:
 
 class AstrovetDashboardHandler(BaseHTTPRequestHandler):
     timeout = 30
+
+    @property
+    def report_root(self) -> Path:
+        """Allow isolated validation servers without redirecting model/data lookup."""
+        return Path(getattr(self.server, "report_root", PROJECT_ROOT / "artifacts" / "reports")).resolve()
+
     def log_message(self, format: str, *args: Any) -> None:
         # Keep console output concise
         pass
@@ -94,7 +101,7 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
 
         elif path.startswith("/artifacts/reports/"):
             rel_path = path[len("/artifacts/reports/"):]
-            report_root = (PROJECT_ROOT / "artifacts" / "reports").resolve()
+            report_root = self.report_root
             report_file = (report_root / rel_path).resolve()
             if report_file != report_root and report_root not in report_file.parents:
                 self.send_error(404, "Artifact file not found")
@@ -243,6 +250,10 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 self._send_json_error(400, "Invalid Content-Length header.")
                 return
 
+            if content_length < 0:
+                self._send_json_error(400, "Content-Length must not be negative.")
+                return
+
             if content_length > MAX_UPLOAD_SIZE_BYTES:
                 self._send_json_error(413, f"Upload size exceeds {MAX_UPLOAD_SIZE_BYTES // (1024*1024)}MB limit.")
                 return
@@ -258,6 +269,7 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             duration: Optional[float] = None
             depth: Optional[float] = None
             baseline_mode = os.environ.get("ASTROVET_BASELINE_MODE", "catalog")
+            numeric_fields = {}
 
             if "multipart/form-data" in content_type:
                 # Parse standard multipart/form-data using standard library email parser
@@ -278,34 +290,10 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                             filename = fn
                     elif name == "candidate_id" and payload:
                         candidate_id = payload.decode("utf-8", errors="ignore").strip()
-                    elif name == "period" and payload:
-                        try:
-                            val = float(payload.decode("utf-8", errors="ignore").strip())
-                            if math.isfinite(val) and val > 0:
-                                period = val
-                        except Exception:
-                            pass
-                    elif name == "epoch" and payload:
-                        try:
-                            val = float(payload.decode("utf-8", errors="ignore").strip())
-                            if math.isfinite(val):
-                                epoch = val
-                        except Exception:
-                            pass
-                    elif name == "duration" and payload:
-                        try:
-                            val = float(payload.decode("utf-8", errors="ignore").strip())
-                            if math.isfinite(val) and val > 0:
-                                duration = val
-                        except Exception:
-                            pass
-                    elif name == "depth" and payload:
-                        try:
-                            val = float(payload.decode("utf-8", errors="ignore").strip())
-                            if math.isfinite(val) and val > 0:
-                                depth = val
-                        except Exception:
-                            pass
+                    elif name in {"period", "epoch", "duration", "depth"} and payload:
+                        value = payload.decode("utf-8", errors="strict").strip()
+                        if value:
+                            numeric_fields[name] = value
                     elif name == "baseline_mode" and payload:
                         value = payload.decode("utf-8", errors="ignore").strip().lower()
                         if value in {"catalog", "container"}:
@@ -320,17 +308,22 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                     candidate_id = query["candidate_id"][0].strip()
                 if query.get("baseline_mode") and query["baseline_mode"][0] in {"catalog", "container"}:
                     baseline_mode = query["baseline_mode"][0]
-                try:
-                    if "period" in query and query["period"][0]:
-                        period = float(query["period"][0])
-                    if "epoch" in query and query["epoch"][0]:
-                        epoch = float(query["epoch"][0])
-                    if "duration" in query and query["duration"][0]:
-                        duration = float(query["duration"][0])
-                    if "depth" in query and query["depth"][0]:
-                        depth = float(query["depth"][0])
-                except Exception:
-                    pass
+                for name in ("period", "epoch", "duration", "depth"):
+                    if query.get(name) and query[name][0]:
+                        numeric_fields[name] = query[name][0]
+
+            try:
+                parsed_fields = {key: float(value) for key, value in numeric_fields.items()}
+            except (ValueError, TypeError):
+                self._send_json_error(400, "period, epoch, duration, and depth must be numeric values.")
+                return
+            if any(not math.isfinite(value) for value in parsed_fields.values()):
+                self._send_json_error(400, "period, epoch, duration, and depth must be finite numeric values.")
+                return
+            if any(parsed_fields.get(key, 1) <= 0 for key in ("period", "duration", "depth")):
+                self._send_json_error(400, "period, duration, and depth must be greater than zero.")
+                return
+            period, epoch, duration, depth = (parsed_fields.get(key) for key in ("period", "epoch", "duration", "depth"))
 
             if not file_bytes:
                 self._send_json_error(400, "No file content was provided in the upload request.")
@@ -410,9 +403,13 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
         baseline_mode: str = "catalog",
     ) -> Dict[str, Any]:
         """Run complete vetting pipeline strictly with real observed data."""
+        # Every request owns its artifacts. Concurrent or repeated candidate runs
+        # must not change the report behind an already displayed result link.
+        run_directory = self.report_root / uuid4().hex
+        artifact_prefix = f"/artifacts/reports/{run_directory.name}"
         res = vet_and_generate_report(
             candidate_id=candidate_id,
-            output_dir=PROJECT_ROOT / "artifacts" / "reports",
+            output_dir=run_directory,
             fits_file=fits_file,
             period=period,
             epoch=epoch,
@@ -450,7 +447,7 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 else:
                     baseline_message = "The Docker baseline did not return a score for this candidate."
             else:
-                baseline_message = "This target is not in the official NASA ExoMiner reference catalog (SPOC 2-min S1–S67). ASTROVET's independent pattern and comparison scores are shown."
+                baseline_message = "This target is not in the official NASA ExoMiner reference catalog (SPOC 2-min S1â€“S67). ASTROVET's independent pattern and comparison scores are shown."
         is_synthetic = bool(pred.is_synthetic or (b_pred and b_pred.is_synthetic))
 
         pdiag = pred.physics_diagnostics
@@ -498,18 +495,18 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 sector=sector_number,
                 cache_dir=PROJECT_ROOT / "data" / "pixel_cutouts",
             )
-            pixel_path = PROJECT_ROOT / "artifacts" / "reports" / f"{pred.candidate_id}_pixel_view.png"
+            pixel_path = run_directory / f"{pred.candidate_id}_pixel_view.png"
             pixel_info = render_tess_pixel_preview(
                 cutout_path=cutout_path,
                 output_path=pixel_path,
                 tic_id=candidate.tic_id,
                 sector=sector_number,
             )
-            pixel_image_url = f"/artifacts/reports/{pixel_path.name}"
+            pixel_image_url = f"{artifact_prefix}/{pixel_path.name}"
             cadence_label = "quality-clear frames" if pixel_info["used_quality_clear"] else "available frames"
             pixel_image_message = (
                 f"TESS pixel view: median of {pixel_info['cadences_used']:,} {cadence_label}, "
-                f"{pixel_info['pixel_shape'][1]} × {pixel_info['pixel_shape'][0]} pixels."
+                f"{pixel_info['pixel_shape'][1]} Ã— {pixel_info['pixel_shape'][0]} pixels."
             )
         except Exception as exc:
             print(f"[ASTROVET] TESS pixel preview unavailable: {exc}")
@@ -539,11 +536,11 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 if is_synthetic else "Real observed TESS light-curve product; source and cadence are shown in the ingestion audit."
             ),
             "fits_file_used": str(fits_file),
-            "lightcurve_plot_url": f"/artifacts/reports/{pred.candidate_id}_lightcurve.png",
+            "lightcurve_plot_url": f"{artifact_prefix}/{pred.candidate_id}_lightcurve.png",
             "pixel_image_url": pixel_image_url,
             "pixel_image_message": pixel_image_message,
-            "plot_url": f"/artifacts/reports/{pred.candidate_id}_diagnostics.png",
-            "report_url": f"/artifacts/reports/{pred.candidate_id}_report.md",
+            "plot_url": f"{artifact_prefix}/{pred.candidate_id}_diagnostics.png",
+            "report_url": f"{artifact_prefix}/{pred.candidate_id}_report.md",
             "diagnostics": pred.physics_diagnostics.model_dump(),
             "periodogram": {
                 "bls": pgram.get("bls", {"is_available": False, "reason": "BLS not executed"}),

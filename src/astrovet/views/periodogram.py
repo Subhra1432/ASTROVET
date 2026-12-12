@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import warnings
+from importlib.metadata import version as package_version
 from datetime import datetime, timezone
 from typing import Dict, Any, Tuple, Optional, List
 import numpy as np
@@ -46,6 +47,24 @@ def _safe_array_list(val: Any) -> list:
     if isinstance(val, (list, tuple)):
         return list(val)
     return []
+
+
+def sample_tls_folded_curve(phase, flux, transit_width, max_samples=1000):
+    """Preserve the full orbit and densely sample TLS's transit at phase 0.5."""
+    phase, flux = np.asarray(phase), np.asarray(flux)
+    if len(phase) != len(flux) or not len(phase):
+        return [], []
+    valid = np.isfinite(phase) & np.isfinite(flux)
+    phase, flux = phase[valid], flux[valid]
+    if not len(phase):
+        return [], []
+    if len(phase) <= max_samples:
+        return phase.tolist(), flux.tolist()
+    orbit = np.linspace(0, len(phase) - 1, max_samples // 2, dtype=int)
+    near_transit = np.flatnonzero(np.abs(phase - .5) <= max(.01, transit_width))
+    zoom = near_transit[np.linspace(0, len(near_transit) - 1, min(len(near_transit), max_samples // 2), dtype=int)] if len(near_transit) else np.array([], dtype=int)
+    keep = np.unique(np.concatenate((orbit, zoom, [int(np.argmin(flux))])))
+    return phase[keep].tolist(), flux[keep].tolist()
 
 
 def validate_and_prepare_timeseries(
@@ -395,6 +414,9 @@ def compute_tls_periodogram(
         model_flux = _safe_array_list(getattr(tls_results, "model_folded_model", None))
         folded_phase = _safe_array_list(getattr(tls_results, "folded_phase", None))
         folded_y = _safe_array_list(getattr(tls_results, "folded_y", None))
+        transit_width = best_duration_hours / (24 * best_period) if best_period > 0 else .1
+        model_phase, model_flux = sample_tls_folded_curve(model_phase, model_flux, transit_width)
+        folded_phase, folded_y = sample_tls_folded_curve(folded_phase, folded_y, transit_width)
 
         res: Dict[str, Any] = {
             "is_available": True,
@@ -415,14 +437,15 @@ def compute_tls_periodogram(
             "time_span_days": round(t_span, 3),
             "period_grid": sample_periods,
             "power_grid": sample_powers,
-            "model_folded_phase": model_phase[:500],
-            "model_folded_flux": model_flux[:500],
-            "folded_phase": folded_phase[::max(1, len(folded_phase) // 500)],
-            "folded_y": folded_y[::max(1, len(folded_y) // 500)],
+            "model_folded_phase": model_phase,
+            "model_folded_flux": model_flux,
+            "folded_phase": folded_phase,
+            "folded_y": folded_y,
+            "mid_transit_phase": 0.5,
             "time_convention": "BJD - 2457000.0 (BTJD)",
             "provenance": {
                 "engine": "transitleastsquares",
-                "version": "2.0.2",
+                "version": package_version("transitleastsquares"),
                 "timestamp_utc": datetime.now(timezone.utc).isoformat(),
             },
         }

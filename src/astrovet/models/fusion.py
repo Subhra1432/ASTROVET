@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Tuple, Any
 from pathlib import Path
+import joblib
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
@@ -43,7 +44,6 @@ class AstrovetFusionModel:
         """Save fitted model bundle."""
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
-        import joblib
         bundle = {
             "classifier": self.classifier,
             "preprocessor": self.preprocessor,
@@ -62,7 +62,6 @@ class AstrovetFusionModel:
         p = Path(path)
         if not p.is_file():
             raise FileNotFoundError(f"Model artifact not found: {p}")
-        import joblib
         bundle = joblib.load(p)
         provenance = bundle.get("provenance", {})
         if provenance.get("target_is_planet_identification") is False and not allow_catalog_classifier:
@@ -95,8 +94,8 @@ class AstrovetFusionModel:
 
         # 1. Baseline features
         b_has_score = bool(baseline_pred and baseline_pred.score is not None and baseline_pred.status == "SUCCESS")
-        b_score = float(baseline_pred.score) if b_has_score else 0.0
-        b_unc = float(baseline_pred.score_uncertainty) if (b_has_score and baseline_pred.score_uncertainty is not None) else 1.0
+        b_score = float(baseline_pred.score) if (baseline_pred is not None and baseline_pred.score is not None and b_has_score) else 0.0
+        b_unc = float(baseline_pred.score_uncertainty) if (baseline_pred is not None and baseline_pred.score_uncertainty is not None and b_has_score) else 1.0
         b_avail = 1.0 if b_has_score else 0.0
         
         features.extend([b_score, b_unc, b_avail])
@@ -249,7 +248,7 @@ class AstrovetFusionModel:
             oe_pen = 0.35 if physics_diag.odd_even_consistent is False else 0.0
             sec_pen = 0.40 if physics_diag.secondary_eclipse_detected is True else 0.0
             
-            if b_has_score:
+            if b_has_score and baseline_pred is not None and baseline_pred.score is not None:
                 b_val = float(baseline_pred.score)
                 raw_prob = float(np.clip(b_val - oe_pen - sec_pen, 0.0, 1.0))
                 source_value = b_val
@@ -279,7 +278,7 @@ class AstrovetFusionModel:
             is_calibrated = True
 
         # Predictive uncertainty & OOD checks
-        b_unc = float(baseline_pred.score_uncertainty) if (b_has_score and baseline_pred.score_uncertainty) else 0.50
+        b_unc = float(baseline_pred.score_uncertainty) if (b_has_score and baseline_pred is not None and baseline_pred.score_uncertainty is not None) else 0.50
         fit_unc = (physics_diag.transit_depth_fitted_err_ppm or 50.0) / max(1.0, (physics_diag.transit_depth_fitted_ppm or 500.0))
         predictive_uncertainty = float(np.clip(0.5 * b_unc + 0.5 * min(1.0, fit_unc), 0.01, 1.0))
 
@@ -305,7 +304,7 @@ class AstrovetFusionModel:
             reason_codes.append("BLS_TLS_PERIOD_DISAGREEMENT")
         if not physics_diag.plausibility_all_passed:
             reason_codes.append("UNPHYSICAL_TRANSIT_GEOMETRY")
-        if b_has_score and baseline_pred.score > 0.8 and raw_prob < 0.4:
+        if b_has_score and baseline_pred is not None and baseline_pred.score is not None and baseline_pred.score > 0.8 and raw_prob < 0.4:
             reason_codes.append("BASELINE_PHYSICS_DISAGREEMENT")
         if predictive_uncertainty > 0.35:
             reason_codes.append("HIGH_PREDICTIVE_UNCERTAINTY")
@@ -339,8 +338,8 @@ class AstrovetFusionModel:
         return AstrovetPrediction(
             candidate_id=candidate_id,
             tic_id=tic_id,
-            baseline_score=baseline_pred.score if b_has_score else None,
-            baseline_uncertainty=baseline_pred.score_uncertainty if b_has_score else None,
+            baseline_score=baseline_pred.score if (b_has_score and baseline_pred is not None) else None,
+            baseline_uncertainty=baseline_pred.score_uncertainty if (b_has_score and baseline_pred is not None) else None,
             baseline_prediction=baseline_pred,
             astrovet_raw_score=round(raw_prob, 4),
             score_type=score_type,

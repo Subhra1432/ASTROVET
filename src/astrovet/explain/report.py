@@ -270,6 +270,8 @@ def vet_and_generate_report(
     is_synth_lightcurve = False
     resolved_fits: Optional[Path] = None
 
+    if fits_file and not Path(fits_file).is_file():
+        raise FileNotFoundError(f"Explicit FITS input does not exist: {fits_file}")
     if fits_file and Path(fits_file).is_file():
         resolved_fits = Path(fits_file)
     else:
@@ -444,7 +446,9 @@ def vet_and_generate_report(
         model_artifact = configured_fusion
         if not Path(model_artifact).is_file():
             raise FileNotFoundError(f"ASTROVET_FUSION_MODEL points to a missing file: {model_artifact}")
-    if model_artifact and Path(model_artifact).is_file():
+    if is_synth_lightcurve and model_artifact is None:
+        fusion = AstrovetFusionModel()
+    elif model_artifact and Path(model_artifact).is_file():
         fusion = AstrovetFusionModel.load(model_artifact)
     else:
         candidates = (
@@ -459,6 +463,25 @@ def vet_and_generate_report(
                 fusion = AstrovetFusionModel()
         else:
             fusion = AstrovetFusionModel()
+
+    # Auto-resolve matching SSL checkpoint if not explicitly provided
+    if ssl_checkpoint is None and encoder_mode == "ssl" and not is_synth_lightcurve:
+        configured_ssl = os.environ.get("ASTROVET_SSL_CHECKPOINT")
+        if configured_ssl:
+            configured_path = Path(configured_ssl).expanduser().resolve()
+            if not configured_path.is_file():
+                raise FileNotFoundError(f"ASTROVET_SSL_CHECKPOINT points to a missing file: {configured_path}")
+            ssl_checkpoint = configured_path
+        else:
+            ssl_candidates = (
+                project_root / "artifacts" / "models" / "ssl_encoder_trainhosts_v1.npz",
+                project_root / "artifacts" / "models" / "ssl_encoder_real_qlp_trainhosts_v2.npz",
+                project_root / "data" / "checkpoints" / "ssl_transit_encoder.npz",
+            )
+            found_ssl = next((p for p in ssl_candidates if p.is_file()), None)
+            if found_ssl:
+                ssl_checkpoint = str(found_ssl)
+
     validate_ssl_checkpoint_compatibility(fusion, encoder_mode, ssl_checkpoint)
 
     # 7. Representation Branch (SSL Neural Encoder vs PCA Prototype)

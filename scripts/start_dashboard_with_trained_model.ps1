@@ -17,4 +17,4 @@ Set-Location -LiteralPath $ProjectRoot
 Write-Host "Starting ASTROVET with its real-data SSL encoder and selected-TOI research fusion head."
 Write-Host "Scores are for human review and are not population-wide planet probabilities."
 Write-Host "Dashboard: http://127.0.0.1:$Port/"
-& py -m astrovet.cli ui --host 127.0.0.1 --port $Port
+& py -3.11 -m astrovet.cli ui --host 127.0.0.1 --port $Port

@@ -179,14 +179,14 @@ def generate_candidate_diagnostic_plot(
             f_phase = np.array(tls["folded_phase"])
             f_y = np.array(tls["folded_y"])
             # Center phase around 0 [-0.5, 0.5]
-            f_phase_centered = np.where(f_phase > 0.5, f_phase - 1.0, f_phase)
+            f_phase_centered = f_phase - 0.5
             s_order = np.argsort(f_phase_centered)
             ax4.plot(f_phase_centered[s_order], f_y[s_order], "k.", alpha=0.25, markersize=2, label="Folded Flux")
 
             if tls.get("model_folded_phase") and tls.get("model_folded_flux"):
                 m_phase = np.array(tls["model_folded_phase"])
                 m_flux = np.array(tls["model_folded_flux"])
-                m_phase_centered = np.where(m_phase > 0.5, m_phase - 1.0, m_phase)
+                m_phase_centered = m_phase - 0.5
                 m_order = np.argsort(m_phase_centered)
                 ax4.plot(m_phase_centered[m_order], m_flux[m_order], "r-", linewidth=2, label=f"TLS Model (Depth={tls.get('best_depth_ppm', 0):.0f} ppm)")
 
@@ -224,9 +224,10 @@ def generate_candidate_diagnostic_plot(
     ax_sec = axs[row_offset, 1]
     val_orb = full_orbit.valid_mask
     if np.any(val_orb):
-        sec_region = (np.abs(full_orbit.phase - 0.5) <= 0.15) | (np.abs(full_orbit.phase + 0.5) <= 0.15)
+        sec_region = val_orb & ((np.abs(full_orbit.phase - 0.5) <= 0.15) | (np.abs(full_orbit.phase + 0.5) <= 0.15))
         if np.any(sec_region):
-            ax_sec.plot(full_orbit.phase[sec_region], full_orbit.flux[sec_region], "go-", markersize=3, alpha=0.7, label="Full Orbit")
+            # Scatter avoids implying measurements across the omitted central orbit.
+            ax_sec.plot(full_orbit.phase[sec_region], full_orbit.flux[sec_region], "go", markersize=3, alpha=0.7, label="Measured phase bins")
             ax_sec.axvline(0.5, color="gray", linestyle=":", label="Phase 0.5")
             ax_sec.axvline(-0.5, color="gray", linestyle=":")
     ax_sec.set_title("Secondary Eclipse Window (Phase 0.5)")

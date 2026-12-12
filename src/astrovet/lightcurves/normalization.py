@@ -70,7 +70,11 @@ def segment_and_normalize_lightcurve(
 
     # Transit mask for detrending: if ephemeris provided, mask out 1.5x duration around transit center
     in_transit_mask = np.zeros(len(t), dtype=bool)
-    if ephemeris_period_days and ephemeris_epoch_btjd and ephemeris_duration_hours:
+    if (
+        ephemeris_period_days is not None and ephemeris_period_days > 0
+        and ephemeris_epoch_btjd is not None
+        and ephemeris_duration_hours is not None and ephemeris_duration_hours > 0
+    ):
         dur_days = ephemeris_duration_hours / 24.0
         phase = ((t - ephemeris_epoch_btjd + 0.5 * ephemeris_period_days) % ephemeris_period_days) - 0.5 * ephemeris_period_days
         in_transit_mask = np.abs(phase) < (0.75 * dur_days)
