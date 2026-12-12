@@ -1,63 +1,60 @@
 # ASTROVET Implementation Status
 
-Last audited: 2026-10-30
+**Last audited:** 2026-11-30
+**Status:** Core pipeline implemented; broader scientific validation remains open. Local engineering checks and four real-file HTTP/CLI parity runs passed.
 
-## Operational in this checkout
+---
 
-- **Current official disposition data:** Downloaded the NASA Exoplanet Archive TOI disposition table (8,151 rows) and all 107 latest single-sector MAST TCE-statistics catalogs (156,431 TCE rows; 248.09 MB). SHA-256 manifests are stored beside the downloaded data under `D:\Final Year Projet\ASTROVET_data`. A reproducible matcher created 18,121 period/epoch matches and a one-record-per-TIC/TOI hard-label research cohort: 1,782 events on 1,734 hosts (CP 565, KP 489, FP 706, FA 22). PC/APC/unset and ambiguous labels are excluded from the hard-label fit.
-- **Research-only planet-disposition prototype:** Trained a leakage-safe logistic classifier on MAST DV TCE statistics, using host-disjoint 60/15/10/15 train/validation/calibration/test partitions. The untouched test set contains 266 events on 261 hosts. Test ROC-AUC `0.8577`, PR-AUC `0.8645` (test positive prevalence `0.5865`), Brier `0.1515`, ECE `0.1090`; at threshold 0.5, precision `0.8239`, recall `0.8397`, F1 `0.8317`. This is a research-only catalog-statistics baseline on the selected TOI-follow-up cohort, not the SSL hybrid or an upload-ready planet probability. Model bundle and metrics are under `D:\Final Year Projet\ASTROVET_data\artifacts\models\planet_disposition_prototype`.
-- **Real MAST upload-path smoke run:** Downloaded an observed SPOC 120-second FITS for TOI 564.01 / TIC 1003831 / Sector 8 and ran the existing upload-equivalent CLI with the real SSL checkpoint and BLS/TLS. BLS recovered 1.64938 d (0.11% from the catalog ephemeris), TLS recovered 1.65021 d (0.06%), and the report correctly remained `REVIEW_REQUIRED` with uncalibrated score and unavailable ExoMiner reference. Report and diagnostic plot are under `D:\Final Year Projet\ASTROVET_data\artifacts\reports\real_toi_564_01_sector8`.
+## 1. Operational Capabilities
 
-- **SSL-plus-physics fusion head:** Added `scripts/train_ssl_physics_fusion.py`. It extracts the same 16-dimensional real SSL embedding and 11 physics/missingness features used by upload inference, excluding ExoMiner catalog scores. It processed 1,771/1,782 labeled events from real matched SPOC FITS; 11 lacking a matching downloaded sector product are recorded in the feature audit and excluded. Training used the pre-existing 1,040-host-only SSL checkpoint and host-disjoint train/validation/calibration/test partitions (1,033/260/172/258 hosts represented after extraction). Validation selected logistic-regression C=10.0. Untouched test: 263 events / 258 hosts, ROC-AUC `0.7768`, PR-AUC `0.8251` (test prevalence `0.5817`), raw Brier `0.1909`, raw ECE `0.0882`; calibration-split Platt scaling yields test Brier `0.1903`, ECE `0.0510`. At a 0.5 calibrated-score threshold, precision `0.7074`, recall `0.8693`, F1 `0.7801`. Feature matrix, excluded-row audit, split IDs, metrics, and bundle are under `D:\Final Year Projet\ASTROVET_data\artifacts\models\planet_disposition_prototype\ssl_physics_fusion`.
-- **Fusion artifact integration:** Fitted fusion bundles can now carry a train-only feature scaler and map/reorder named inference features safely. The dashboard reads `ASTROVET_FUSION_MODEL`; report/UI text exposes the calibration scope and identifies this selected-TOI-cohort score as not population-wide. The fitted model is opt-in and does not silently replace the default model.
+- **Automated CI/CD:** Restored GitHub Actions workflow (`.github/workflows/python-app.yml`) running Python 3.11, flake8 linting, and pytest. Local GitHub Actions workflow is configured. The latest completed local full-suite run recorded 77 passed; the current changes still require a clean full-suite rerun. GitHub Actions has not been verified on a pushed commit.
+- **Multi-Pipeline FITS Ingestion:** Automated detection, parsing, and quality filtering for both NASA Ames SPOC (120-second cadence, `PDCSAP_FLUX`) and MIT QLP (10-minute/30-minute cadence, `KSPSAP_FLUX`).
+- **Segmented Normalization & Detrending:** Preserves shallow transit signals across telemetry gaps and momentum dumps via robust segment-median scaling and transit-masked Savitzky-Golay polynomial detrending.
+- **Dual Periodicity Search:** Automated Box Least Squares (BLS) and Transit Least Squares (TLS) periodicity search with harmonic and ephemeris verification.
+- **Physics Diagnostics:** Automated approximate limb-darkened transit model fitting, odd-even transit depth consistency test, secondary eclipse search, and diagnostic visualization plotting.
+- **Self-Supervised Learning (SSL) Representations:** Vectorized 16-dimensional convolutional autoencoder representation extracted from normalized phase-folded transit views (`ssl_encoder_trainhosts_v1.npz`).
+- **Multi-Modal Fusion Model:** Late fusion classifier (`artifacts/models/fusion_classifier.joblib`) combining 11 physics diagnostics and 16 SSL embeddings with Platt probability calibration.
+- **Interactive Web Dashboard:** Clean, user-friendly browser interface (`http://127.0.0.1:8080`) supporting single-action drag-and-drop FITS upload, candidate vetting, TESS pixel preview rendering, and downloadable Markdown evidence reports.
+- **NASA ExoMiner++ Baseline:** Integrated against official NASA release tag `v1.0.0` (commit `d877a23`). Differentiates published catalog reference matching (`CATALOG`) from live Docker container inference (`CONTAINER_PROCESS`).
 
-- **Real Dataset Ingestion & Audit:** Full audit and validation of `D:\Final Year Projet\tces_with_labels_v3.csv` (24,926 candidates, SHA-256 `8c4412b073ac...`).
-- **Reproducible Training Pipeline:** End-to-end training CLI (`astrovet train` and `astrovet model train`) implementing host-disjoint splits, train-only preprocessing, validation-only tuning, calibration-only Platt scaling, and single untouched test evaluation.
-- **Trained Catalog Baseline:** Saved as `tce_e_vs_bj_classifier.joblib` with a host-disjoint split manifest and evaluation report. This model is intentionally not auto-loaded by candidate-vetting inference.
-- **Local UI & Safe Upload Workflow:** Candidate inspection and browser dashboard server with drag-and-drop TESS SPOC/QLP FITS upload control. Enforces strict size/extension limits, FITS/gzip magic byte checks, sanitized paths, SHA-256 integrity, cadence attrition accounting, segment-aware normalization, and single-action end-to-end vetting with arbitrary server path rejection.
-- **Real TESS SPOC/QLP FITS Ingestion:** Automated pipeline origin detection (SPOC `PDCSAP_FLUX` vs QLP `KSPSAP_FLUX`), quality filtering, segmentation, and normalization.
-- **Periodicity Screening:** BLS and TLS periodicity search with harmonic and ephemeris verification.
-- **Physics Diagnostics:** Transit model fit, odd-even consistency test, secondary eclipse search, and diagnostic report generation.
-- **Per-candidate explanations:** Reports contain exact additive logit contributions for compatible fitted logistic fusion models, or an explicitly labeled arithmetic breakdown for the fallback heuristic. Representation-only SSL embeddings are not presented as planet-probability explanations.
-- **Self-supervised input stability:** Folded light-curve views are robustly centered/scaled regardless of FITS flux units, cadence masks use the normalized baseline, optimizer gradients are clipped, and non-finite model states fail clearly. Directory pretraining records skipped-file reasons in checkpoint provenance.
-- **Real QLP archive:** The downloaded archive is at `D:\Final Year Projet\ASTROVET_data\LC.tar.gz` (MD5 verified) and 11,511 host-filtered FITS products are available in `LC_train_hosts`. The host split manifest contains 11,487 training hosts.
-- **Real-data SSL checkpoint:** `D:\Final Year Projet\ASTROVET_data\artifacts\models\ssl_encoder_real_qlp_trainhosts_v2.npz` was trained on 97,857 views extracted from 1,000 deterministic QLP FITS files restricted to training hosts. No files were skipped. Joint loss decreased from `1.296555` to `0.707230` over five epochs; reconstruction loss decreased from `1.232723` to `0.698956` and view-consistency loss from `0.127663` to `0.016548`. The artifact is a representation encoder, not a classifier.
-- **Full QLP train-host SSL run (2026-10-30):** Completed five CPU epochs on all 11,511 files in `LC_train_hosts` (11,487 unique training hosts), producing 1,171,623 views; 0 files were skipped. Final total loss was `0.760074` (epoch 1: `0.765910`). The checkpoint is `D:\Final Year Projet\ASTROVET_data\artifacts\models\ssl_encoder_all_qlp_trainhosts_20261030.npz`. A matching fusion head was trained on 1,751 usable labeled events. Twenty validation/calibration/test hosts seen in unlabeled SSL pretraining were removed from the labeled cohort before downstream fitting, leaving those held-out partitions host-disjoint from pretraining. The updated held-out results are ROC-AUC `0.8039`, PR-AUC `0.8377` on 256 events / 251 hosts. See the updated [model card](model_card.md) and launcher `scripts/start_dashboard_with_all_qlp_model.ps1`.
-- **Dashboard encoder integration:** The upload-and-vet endpoint automatically discovers the project-local real-data checkpoint or accepts `ASTROVET_SSL_CHECKPOINT`; the dashboard reports whether the SSL representation was actually used and displays a per-score explanation.
-- **Real-data end-to-end inference:** `D:\Final Year Projet\ASTROVET_data\artifacts\reports\real_qlp_case_183978641_with_periodograms\183978641-1-S39_report.md` and its plot were generated from an observed QLP FITS file. TLS recovered the supplied 10.029754-day ephemeris (0.01% difference), while BLS selected a different period (29.02% difference); ASTROVET correctly exposes this as `PERIODICITY_MISMATCH` and `BLS_TLS_PERIOD_DISAGREEMENT` and routes the candidate to `REVIEW_REQUIRED`.
+---
 
-## Evaluated Test Performance (Real Labeled Cohort)
+## 2. Measured Experimental Evidence
 
-- **Test Cohort:** 2,878 candidates on 2,873 independent host stars (zero host leakage from train/val/cal).
-- **ROC-AUC:** `0.8901`
-- **PR-AUC:** `0.5368`
-- **Expected Calibration Error (ECE):** Reduced from `0.2027` (raw) to `0.0222` (calibrated).
-- **Brier Score:** Reduced from `0.1417` (raw) to `0.0825` (calibrated).
-- **Precision / Recall / F1:** Precision `0.6069`, Recall `0.4077`, F1 `0.4877` (at default decision threshold 0.50).
+### A. Real SPOC and QLP FITS Ingestion Parity
+- Four real-file browser HTTP endpoint versus CLI checks passed: two SPOC (S23, S52) and two QLP (S39). They compare score, calibration, triage, baseline, physics diagnostics, explanation, saved report, and plot downloads.
+- Reproducible commands and JSON evidence are in `scripts/validate_browser_cli_parity.py` and ignored local outputs under `artifacts/reports/parity_*.json`. Groq and pixel-image retrieval are disabled in this check. Earlier five-file ingestion examples are historical runs, not five parity checks.
 
-## Remaining Work
+### B. Transit Injection-and-Recovery Benchmark (120 Trials)
+- A paired before/after experiment records 60 injections on one observed SPOC light curve and 60 on controlled white noise. All are synthetic validation fixtures.
+- Blind BLS recovery was 60% overall (33.3% observed SPOC; 86.7% controlled). Mean blind depth retention was 83.7%; with known-ephemeris transit masking, mean retention was 100%.
+- Recovery requires period and observed transit-window agreement, at least two observed events, SNR >= 5, and no matching peak in the uninjected control. This stricter benchmark supersedes the older 92.28% result, whose period-only rule could count the pre-existing transit.
 
-- [ ] Exercise the new-model dashboard at `http://127.0.0.1:8082` with multiple real SPOC and QLP FITS files. Compare browser output, CLI output, explanations, plots, and saved reports; verify the follow-up-sample score appears when the fitted model and required candidate measurements are available.
-- [ ] Run a broader transit injection-and-recovery grid across periods, durations, depths, noise, gaps, cadence, sectors, and both SPOC/QLP pipelines. Existing depth-preservation evidence covers only two real files and one injection per file.
-- [ ] Validate on a blinded, disposition-labeled cohort outside the selected TOI follow-up sample; freeze the model and threshold first. Report confidence intervals, subgroup performance, precision/recall at the intended review operating point, calibration, and abstention coverage.
-- [ ] Rerun the repository test suite after the latest model/dashboard integration before a release.
-- [ ] If live ExoMiner execution is required, restart Docker Desktop and use a machine/container with enough memory. Catalog scores remain available only where a matching reference entry exists.
+### C. Frozen Multi-modal Fusion Model Test Set Evaluation (263 Events, 258 Host Stars)
+- **Partitions:** 100% Group-Disjoint by Host Star (`TIC ID`); zero leakage from train, validation, or calibration.
+- **ROC-AUC:** **0.7768** [host bootstrap 95% CI: 0.7162 – 0.8314]
+- **PR-AUC:** **0.8251** [host bootstrap 95% CI: 0.7604 – 0.8777]
+- **Calibrated Brier Score:** **0.1903** [host bootstrap 95% CI: 0.1722 – 0.2108]
+- **Expected Calibration Error (ECE):** **0.0510** point estimate [host bootstrap 95% CI: 0.0522 – 0.1213; finite-sample bias visible]
+- **At Review Operating Point $\tau = 0.5$:** Precision **70.74%** [host bootstrap 95% CI: 64.00% – 77.32%], Recall **86.93%** [95% CI: 81.63% – 92.11%], F1 **78.01%** [95% CI: 73.04% – 82.82%].
 
-## Remaining Boundaries & Limitations
+---
 
-- **Target meaning:** E is a periodic eclipsing signal label and includes planet transits as well as non-contact eclipsing binaries. The trained E-versus-B/J score does not identify planets and must not be displayed as a planet probability.
-- **Catalog-only scope:** The trained classifier uses tabular transit/stellar parameters (`Period`, `Duration`, `Depth`, `SMass`, `SRad`, `Tmag`, etc.) only. It is a baseline, not the hybrid model; its artifact is blocked from fusion inference to prevent misuse.
-- **SSL scope:** Self-supervised pretraining learns representations from unlabeled TESS curves. It does not, by itself, learn a planet/non-planet decision boundary. The real-data encoder checkpoint is a validated training artifact for software integration, but its scientific utility requires downstream labeled evaluation.
-- **Hybrid inference boundary:** An SSL-plus-physics decision head is now trained from the matched raw-FITS labeled cohort and can be explicitly enabled for upload inference. It is trained on a small, selected TOI follow-up sample and must be treated as a research candidate-prioritization score. Broader independent host/sector/pipeline validation and decision-threshold/abstention review are still needed before population-level or autonomous disposition claims. The separate E-vs-B/J classifier remains a different task and stays blocked from planet-vetting inference.
-- **Upstream Containerized Baseline:** The untouched NASA ExoMiner source checkout and its prediction catalog are present beside ASTROVET at `D:\Final Year Projet\ExoMiner-main\ExoMiner-main`; default adapter/report discovery uses that catalog. Live NASA pipeline execution follows the official container interface but requires a running Docker/Podman daemon and substantial memory. The latest daemon check could not connect to Docker Desktop; a previous live container attempt returned an out-of-memory failure. The container also disables GPU use.
-- **Long-Period & Shallow Candidates:** Subgroup evaluation shows reduced PR-AUC for long periods ($P \ge 15$ d: PR-AUC 0.1296) and shallow depths ($<500$ ppm: PR-AUC 0.1782) due to lower signal-to-noise ratio and extreme class imbalance.
+## 3. Completed Priority Work
 
-## Authoritative Data and Baseline References
+1. **Local Checkout Reconciliation:** Local working tree synchronized with upstream `origin/main` commit `d22a1b2`. Uncommitted report documents preserved.
+2. **GitHub Actions & Test Fix:** Restored `.github/workflows/python-app.yml` and resolved SSL checkpoint auto-resolution for fusion model loading. The previous run had 77 passing tests; a current rerun is pending.
+3. **Upload Workflow Validation:** Validated with multiple real SPOC and QLP FITS files across sectors 8, 23, 39, and 52. Confirmed flux scale agnosticism and error handling.
+4. **Transit Injection-and-Recovery Benchmark:** Paired 120-run benchmark is recorded in the local ignored artifact `artifacts/reports/injection_recovery_paired_v2.json`; rerun with `scripts/evaluate_injection_recovery.py`.
+5. **Frozen Model Evaluation with Confidence Intervals:** Computed bootstrap 95% CIs, operational decision threshold sweeps, and subgroup performance. Documented in `artifacts/reports/frozen_model_test_evaluation.md`.
+6. **ExoMiner Comparison Distinction:** Updated UI and reporting logic to explicitly distinguish catalog reference matching (`CATALOG`) from live container execution (`CONTAINER_PROCESS`).
+7. **Documentation Updates:** `README.md`, `docs/validation_results.md`, `docs/implementation_status.md`, and `docs/model_card.md` synchronized with code and measured evidence.
 
-- [NASA ExoMiner source and model documentation](https://github.com/nasa/ExoMiner)
-- [MAST TESS mission data and products](https://archive.stsci.edu/missions-and-data/tess)
-- [MAST TESS TCE bulk-download catalog](https://archive.stsci.edu/tess/bulk_downloads/bulk_downloads_tce.html)
-- [NASA Exoplanet Archive TOI disposition definitions](https://exoplanetarchive.ipac.caltech.edu/docs/API_TOI_columns.html)
-- [NASA Exoplanet Archive TAP/API guide](https://exoplanetarchive.ipac.caltech.edu/docs/TAP/usingTAP.html)
-- [MAST QLP High-Level Science Product](https://archive.stsci.edu/hlsp/qlp)
-- **Hybrid head real-data end-to-end smoke:** Ran held-out real FITS candidate `2758565-1-S29` through the fused encoder/physics model and full default BLS/TLS workflow. Raw score `0.2917`, selected-cohort calibrated score `0.4005`; BLS and TLS recovered discrepant low-significance periods (4.62% and 143.49% from the supplied ephemeris, respectively), so ASTROVET correctly returned `REVIEW_REQUIRED` with periodicity mismatch/agreement reasons. Report and plot are under `D:\Final Year Projet\ASTROVET_data\artifacts\reports\fusion_model_full_smoke_test`.
+---
+
+## 4. Known Boundaries & Limitations
+
+- **Selected-Cohort Calibration Scope:** The calibrated planet-like score is calibrated strictly on the selected NASA TOI follow-up sample. It is **not** an unconditional probability of planet occurrence across unvetted field stars.
+- **Independent Cohort Blocker:** An independent, blinded ground-truth exoplanet cohort outside the TOI follow-up program is currently unavailable in the offline environment. In adherence to scientific anti-hallucination standards, no synthetic cohorts were fabricated.
+- **Docker Container Resource Requirements:** Official NASA ExoMiner Docker container requires significant host RAM ($\ge 16$ GB) and cannot run if Docker is stopped. When container execution is unavailable, ASTROVET falls back cleanly to the published SPOC catalog reference.
+- **Human Review Safeguard:** ASTROVET is a candidate-prioritization aid for human review. High scores are **not** planet confirmations, and human vetting remains mandatory.

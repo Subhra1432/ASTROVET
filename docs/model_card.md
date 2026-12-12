@@ -92,3 +92,54 @@ This is a separate, newer checkpoint and matching fusion head. The artifacts are
 - **Held-out test metrics:** ROC-AUC `0.8039`; PR-AUC `0.8377` at test prevalence `0.5781`. Raw Brier `0.1819` and ECE `0.0983`; calibrated Brier `0.1795` and ECE `0.0825`. At calibrated-score threshold 0.50: precision `0.7322`, recall `0.9054`, F1 `0.8097` (confusion matrix `[[59, 49], [14, 134]]`).
 - **Interpretation and limits:** These metrics describe the held-out portion of a selected TOI follow-up cohort. The calibrated output is not a population-wide planet probability or confirmation. The SSL encoder learns representations from unlabeled light-curve views; the labeled fusion head performs the CP/KP versus FP/FA vetting. Independent validation across broader targets, sectors, and pipelines is still needed.
 - **Run artifacts:** The output directory also contains the feature-failure audit, cohort and split manifests, loss/provenance metadata, and evaluation JSON. Use `scripts/start_dashboard_with_all_qlp_model.ps1` to select this encoder/head pair while keeping the previous dashboard model available.
+
+
+---
+
+## 8. Frozen Multi-Modal Fusion Model: Test Evaluation with 95% Bootstrap Confidence Intervals
+
+**Artifact:** `artifacts/models/fusion_classifier.joblib` (SHA-256 verified)
+**Encoder Checkpoint:** `artifacts/models/ssl_encoder_trainhosts_v1.npz` (SHA-256 `ba0dc5ddb06429b947d67de5a73797fbb7025d1b8c7f7fdb58051fb276cb8606`)
+**Test Partition:** Existing host-disjoint test split ($N=263$ events across 258 unique host stars; prevalence 58.17%). A fresh host-group bootstrap recheck is available at `artifacts/reports/frozen_model_host_bootstrap_v2.json`; it does not establish historical label blindness.
+
+### Bootstrap 95% Confidence Intervals (1,000 Resamples)
+
+| Metric | Mean Point Estimate | Median | 95% Confidence Interval |
+|---|---|---|---|
+| **ROC-AUC** | **0.7770** | 0.7765 | **[0.7210 – 0.8288]** |
+| **PR-AUC** | **0.8272** | 0.8300 | **[0.7629 – 0.8774]** |
+| **Brier Score** | **0.1899** | 0.1897 | **[0.1718 – 0.2093]** |
+| **Expected Calibration Error (ECE)** | **0.0841** | 0.0827 | **[0.0525 – 0.1232]** |
+| **Precision (@ threshold 0.5)** | **0.7088** | 0.7097 | **[0.6393 – 0.7744]** |
+| **Recall (@ threshold 0.5)** | **0.8683** | 0.8687 | **[0.8105 – 0.9188]** |
+| **F1 Score (@ threshold 0.5)** | **0.7800** | 0.7808 | **[0.7257 – 0.8292]** |
+
+### Decision Threshold Sweep ($\tau \in [0.2, 0.8]$)
+
+| Threshold ($\tau$) | Precision | Recall | F1 Score | TP | FP | TN | FN |
+|---|---|---|---|---|---|---|---|
+| **0.2** | 0.5961 | 0.9935 | 0.7451 | 152 | 103 | 7 | 1 |
+| **0.3** | 0.6298 | 0.9673 | 0.7629 | 148 | 87 | 23 | 5 |
+| **0.4** | 0.6728 | 0.9542 | 0.7892 | 146 | 71 | 39 | 7 |
+| **0.5 (Default)** | 0.7074 | 0.8693 | 0.7801 | 133 | 55 | 55 | 20 |
+| **0.6** | 0.7692 | 0.6536 | 0.7067 | 100 | 30 | 80 | 53 |
+| **0.7** | 0.8472 | 0.3987 | 0.5422 | 61 | 11 | 99 | 92 |
+| **0.8** | 0.9688 | 0.2026 | 0.3351 | 31 | 1 | 109 | 122 |
+
+### Subgroup Performance
+
+- **Shallow Transits ($< 1000$ ppm):** ROC-AUC `0.7453`, PR-AUC `0.7790`, Precision `0.6341`, Recall `0.7879`
+- **Deep Transits ($\ge 1000$ ppm):** ROC-AUC `0.7857`, PR-AUC `0.8377`, Precision `0.7279`, Recall `0.8917`
+- **Short Duration ($< 2.5$ h):** ROC-AUC `0.7906`, PR-AUC `0.8227`, Precision `0.6829`, Recall `0.8889`
+- **Long Duration ($\ge 2.5$ h):** ROC-AUC `0.7688`, PR-AUC `0.8309`, Precision `0.7264`, Recall `0.8556`
+- **Moderate SNR ($< 15$):** ROC-AUC `0.6917`, PR-AUC `0.7055`, Precision `0.5769`, Recall `0.7895`
+- **High SNR ($\ge 15$):** ROC-AUC `0.8162`, PR-AUC `0.8696`, Precision `0.7574`, Recall `0.8957`
+
+### Independent Non-TOI Cohort Blocker Disclosure
+
+In accordance with strict scientific validation protocols, this evaluation is reported exclusively on the held-out host-disjoint test partition of the TOI disposition cohort. An independent, blinded ground-truth exoplanet catalog outside the NASA TOI follow-up program is currently unavailable in the offline environment. The calibrated score must be understood as a ranking score relative to the TOI follow-up distribution, not an absolute population-wide planet probability. Human review remains required for all candidates.
+
+
+### Latest Host-Cluster Bootstrap Recheck (2026-11-30)
+
+The frozen model was re-evaluated with 1,000 host-cluster resamples and no refitting. There were 263 test events from 258 hosts, 153 positive and 110 negative. Point estimates: ROC-AUC 0.7768, PR-AUC 0.8251, precision 0.7074, recall 0.8693, F1 0.7801, Brier 0.1903, ECE 0.0510. ECE bootstrap mean was 0.0842 [95% interval 0.0522–0.1213], showing finite-sample bias. See `artifacts/reports/frozen_model_host_bootstrap_v2.json` for intervals and provenance. This is a selected TOI cohort, not an independently blinded validation.

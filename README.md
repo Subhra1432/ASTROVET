@@ -100,9 +100,18 @@ tests/               Automated test suite
 
 ---
 
+## NASA ExoMiner++ Baseline
+
+ASTROVET integrates with NASA's official ExoMiner++ baseline (pinned to release tag `v1.0.0`):
+- **Catalog Reference (Default)**: Automatically queries the published NASA SPOC 2-minute S1–S67 reference table for the target candidate.
+- **Container Inference (Optional)**: If Docker or Podman is active and sufficient memory ($\ge 16$ GB) is available, ASTROVET can run the official NASA container pipeline directly. If container execution cannot complete, the dashboard cleanly reports the runtime limitation and displays the reference catalog score.
+
+---
+
 ## Documentation
 
 - [Upload Workflow Guide](docs/upload_workflow.md)
+- [Validation Results & Experimental Evidence](docs/validation_results.md)
 - [Model Card & Target Metrics](docs/model_card.md)
 - [Implementation Status & Performance](docs/implementation_status.md)
 - [Disposition Label Policy](docs/label_policy.md)
