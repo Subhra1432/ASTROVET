@@ -67,6 +67,7 @@ def generate_groq_explanation(
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
+            "User-Agent": "ASTROVET/0.1.0",
         },
         method="POST",
     )

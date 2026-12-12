@@ -1,648 +1,1534 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ASTROVET — Candidate Prioritization &amp; Review for TESS Data</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <style>
     :root {
-      color-scheme: dark;
-      --bg-primary: #090e18;
-      --bg-surface: #111b2b;
-      --bg-surface-elevated: #172337;
-      --border: #2a3950;
-      --border-subtle: #223047;
-      --border-focus: #63e6d1;
-      --text-main: #f4f7fb;
-      --text-muted: #a5b3c8;
-      --accent-blue: #70ead5;
-      --accent-blue-soft: #8aefde;
-      --warning: #ffd08b;
-      --danger: #ffadba;
-      --radius-sm: 10px;
-      --radius-md: 14px;
-      --radius-lg: 22px;
-      --font-mono: 'Cascadia Mono', Consolas, monospace;
+      --bg-primary: #0a101b;
+      --bg-surface: #111a29;
+      --bg-surface-2: #0d1522;
+      --bg-elevated: #172235;
+      --border: #1e2d44;
+      --border-subtle: #182539;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-soft: #cbd5e1;
+      --accent-teal: #5eead4;
+      --accent-teal-bright: #99f6e4;
+      --accent-teal-dim: rgba(45, 212, 191, 0.14);
+      --accent-teal-border: rgba(94, 234, 212, 0.35);
+      --success: #34d399;
+      --warning: #fbbf24;
+      --danger: #f87171;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --font-mono: 'JetBrains Mono', monospace;
     }
 
-    *, *::before, *::after { box-sizing: border-box; }
-    [hidden] { display: none !important; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      margin: 0;
-      min-width: 0;
+      background-color: var(--bg-primary);
+      color: var(--text-main);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.55;
       min-height: 100vh;
-      background: var(--bg-primary);
-      color: var(--text-main);
-      font: 15px/1.55 Geist, 'Segoe UI', sans-serif;
     }
 
-    h1, h2, h3, p, ul, pre { margin: 0; }
-    button, input { font: inherit; }
-    a { color: var(--accent-blue-soft); text-underline-offset: 3px; }
-    img { max-width: 100%; }
-    :focus-visible { outline: 2px solid var(--border-focus); outline-offset: 4px; }
-
-    .container { width: min(1200px, calc(100% - 64px)); margin-inline: auto; }
-    .site-header { border-bottom: 1px solid var(--border-subtle); }
-    .header-inner { min-height: 70px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    .brand { display: inline-flex; align-items: center; gap: 12px; font-size: 19px; font-weight: 750; letter-spacing: .045em; }
-    .brand-logo {
-      display: grid;
-      place-items: center;
-      width: 36px;
-      height: 36px;
-      flex: none;
-      border-radius: 11px;
-      background: #143b3b;
-      border: 1px solid #326760;
-      color: #96ffeb;
-    }
-    .brand-logo svg { width: 24px; height: 24px; }
-    .header-context {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--text-muted);
-      font-size: 13px;
-    }
-    .header-context::before {
-      content: '';
-      width: 7px;
-      height: 7px;
-      flex: none;
-      border-radius: 100%;
-      background: var(--accent-blue);
+    :focus-visible {
+      outline: 2px solid var(--accent-teal);
+      outline-offset: 2px;
     }
 
-    .workspace { padding-block: 32px 48px; }
-    .hero {
-      position: relative;
-      isolation: isolate;
+    .topbar {
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(10, 16, 27, 0.9);
+    }
+
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 14px 24px;
       display: flex;
+      justify-content: space-between;
       align-items: center;
-      overflow: hidden;
-      min-height: 234px;
-      padding: 32px 40px;
-      margin-bottom: 24px;
-      border: 1px solid #284252;
-      border-radius: var(--radius-lg);
-      background:
-        radial-gradient(ellipse at 79% 105%, #19433f 0%, transparent 55%),
-        linear-gradient(112deg, #121e31 10%, #131e32 48%, #10292e 100%);
-    }
-    .hero-copy { position: relative; z-index: 1; width: min(100%, 605px); }
-    .eyebrow { color: var(--accent-blue-soft); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-    .hero h1 { margin-block: 8px 12px; font-size: clamp(34px, 4.1vw, 57px); font-weight: 720; line-height: 1.03; letter-spacing: -.048em; text-wrap: balance; }
-    .hero p:last-child { max-width: 51ch; color: #beccde; font-size: 15px; }
-    .workspace.has-result .hero { min-height: 0; padding-block: 19px; margin-bottom: 18px; }
-    .workspace.has-result .hero-copy { width: min(100%, 720px); }
-    .workspace.has-result .hero h1 { font-size: clamp(27px, 3vw, 37px); margin-block: 4px 6px; }
-    .workspace.has-result .hero p:last-child { max-width: 62ch; }
-    .orbit-scene {
-      position: absolute;
-      width: 430px;
-      aspect-ratio: 1;
-      right: 22px;
-      top: 50%;
-      translate: 0 -50%;
-      pointer-events: none;
-    }
-    .orbit-scene::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background:
-        radial-gradient(circle at 17% 41%, #bdfbf2 0 1px, transparent 2px),
-        radial-gradient(circle at 29% 76%, #81ccb9 0 1px, transparent 2px),
-        radial-gradient(circle at 82% 29%, #bdfbf2 0 1px, transparent 2px),
-        radial-gradient(circle at 94% 64%, #80c6bd 0 1px, transparent 2px),
-        radial-gradient(circle at 70% 79%, #80c6bd 0 1px, transparent 2px),
-        radial-gradient(circle at 37% 37%, #5ca99c 0 1px, transparent 2px),
-        radial-gradient(circle at 65% 22%, #5ca99c 0 1px, transparent 2px),
-        radial-gradient(circle at 29% 21%, #5ca99c 0 1px, transparent 2px),
-        radial-gradient(circle at 85% 54%, #c9f9f4 0 1px, transparent 2px),
-        radial-gradient(ellipse closest-side, #1e5e5c66, transparent 90%);
-    }
-    .orbit { position: absolute; top: 50%; left: 51%; border: 1px solid #8ce9dc48; border-radius: 50%; transform: translate(-50%, -50%) rotate(-24deg); }
-    .orbit.outer { width: 365px; height: 150px; }
-    .orbit.middle { width: 289px; height: 105px; border-color: #8ce9dc6a; }
-    .orbit.inner { width: 209px; height: 75px; }
-    .orbit.middle::after {
-      content: '';
-      position: absolute;
-      top: 12%;
-      right: 11%;
-      width: 9px;
-      aspect-ratio: 1;
-      border-radius: 100%;
-      background: #b4ffeb;
-      box-shadow: 0 0 18px 4px #91f9d7a1;
-    }
-    .orbit-star {
-      position: absolute;
-      top: 50%;
-      left: 51%;
-      translate: -50% -50%;
-      width: 61px;
-      aspect-ratio: 1;
-      border-radius: 100%;
-      background: radial-gradient(circle at 39% 33%, #f4fff1, #9bf9dd 26%, #4fc0b4 55%, #28645f 84%);
-      box-shadow: 0 0 38px 12px #71f7d441;
-    }
-
-    .layout-grid { display: grid; grid-template-columns: minmax(300px, 365px) minmax(0, 1fr); gap: 20px; align-items: start; }
-    .card {
-      min-width: 0;
-      padding: 24px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      background: var(--bg-surface);
-    }
-    .input-card { display: grid; gap: 18px; }
-    .card-heading h2, .results-header h2 { font-size: 23px; line-height: 1.2; letter-spacing: -.025em; }
-    .card-heading p { margin-top: 6px; }
-    .helper-text, .summary-note { color: var(--text-muted); font-size: 14px; }
-
-    .form-group { display: grid; gap: 6px; min-width: 0; }
-    label { font-size: 13px; font-weight: 650; }
-    .optional-label { color: var(--text-muted); font-weight: 400; }
-    input:not([type=checkbox]):not([type=file]) {
-      width: 100%;
-      min-width: 0;
-      padding: 11px 12px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      background: #0b1423;
-      color: var(--text-main);
-      font-size: 14px;
-    }
-    input::placeholder { color: #8f9eb5; }
-    input[type=checkbox] { accent-color: var(--accent-blue); }
-
-    .upload-zone {
-      display: grid;
-      justify-items: center;
       gap: 12px;
-      border: 1px dashed #47776f;
-      border-radius: var(--radius-md);
-      padding: 20px 12px;
-      background: #0d232b;
-      text-align: center;
-      transition: background .18s, border-color .18s;
     }
-    .upload-zone:is(:hover, .dragover) { background: #12333a; border-color: var(--accent-blue); }
-    .upload-zone.has-file { border-style: solid; }
-    .upload-glyph {
-      display: grid;
-      place-items: center;
-      width: 42px;
-      height: 42px;
-      border: 1px solid #386861;
-      border-radius: 12px;
-      background: #173d3e;
-      color: var(--accent-blue-soft);
-    }
-    .upload-glyph svg { width: 22px; height: 22px; }
-    .upload-instructions { color: var(--text-muted); font-size: 13px; margin-top: 3px; }
-    .upload-filename { color: var(--text-main); overflow-wrap: anywhere; font-weight: 650; }
-    .upload-actions { display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .text-button, .secondary-button {
-      padding: 7px 13px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: #16283a;
-      color: var(--text-main);
-      font-weight: 650;
-      font-size: 13px;
-      cursor: pointer;
-      text-decoration: none;
-    }
-    .text-button { border-color: transparent; background: transparent; color: var(--text-muted); }
-    .secondary-button:hover { border-color: #6b948f; background: #203749; }
-    .text-button:hover { color: var(--text-main); }
-    button:disabled { cursor: not-allowed; opacity: .64; }
 
-    .separator {
+    .brand {
       display: flex;
       align-items: center;
       gap: 10px;
-      color: var(--text-muted);
-      font-size: 12px;
-      white-space: nowrap;
+      text-decoration: none;
+      color: var(--text-main);
     }
-    .separator::before, .separator::after { content: ''; flex: 1; border-top: 1px solid var(--border-subtle); }
-    .btn-primary {
+
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--accent-teal-dim);
+      border: 1px solid var(--accent-teal-border);
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 9px;
-      width: 100%;
-      min-height: 46px;
-      padding: 10px 14px;
-      border: 0;
-      border-radius: var(--radius-sm);
-      background: var(--accent-blue);
-      color: #072720;
-      font-weight: 750;
-      cursor: pointer;
-    }
-    .btn-primary:hover:not(:disabled) { background: #9fffea; }
-    .btn-primary svg { width: 17px; height: 17px; }
-    .notice-error {
-      border: 1px solid #884150;
-      border-radius: var(--radius-sm);
-      padding: 10px 12px;
-      color: var(--danger);
-      background: #311d2b;
-      font-size: 13px;
+      flex-shrink: 0;
     }
 
-    .results-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--border-subtle); }
-    .triage-badge { display: inline-flex; padding: 4px 10px; border: 1px solid var(--border); border-radius: 100px; color: #c1cce0; background: #1b2940; font-size: 12px; font-weight: 650; white-space: nowrap; }
-    .badge-review { color: #ffdb9d; border-color: #76552b; background: #362d27; }
-    .badge-candidate { color: #9ef2d8; border-color: #2f6b5b; background: #163b39; }
-    .badge-false-positive { color: #ffc2c9; border-color: #874957; background: #372434; }
-    .badge-running { color: #baf9ed; border-color: #366a65; background: #173c41; }
-
-    .result-state {
-      display: grid;
-      justify-items: center;
-      align-content: center;
-      gap: 9px;
-      min-height: 329px;
-      padding: 32px 14px;
-      text-align: center;
+    .brand-name {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
     }
-    .result-state h3 { margin-top: 6px; font-size: 23px; letter-spacing: -.025em; line-height: 1.2; }
-    .result-state p { max-width: 38ch; }
-    .empty-glyph {
-      width: 74px;
-      height: 74px;
-      display: grid;
-      place-items: center;
-      border: 1px solid #34495c;
-      border-radius: 20px;
-      background: #15273a;
-      color: var(--accent-blue-soft);
-    }
-    .empty-glyph svg { width: 38px; height: 38px; }
-    .spinner { width: 36px; aspect-ratio: 1; border: 3px solid #304958; border-top-color: var(--accent-blue); border-radius: 50%; animation: spin 850ms linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
 
-    .results-content { display: grid; gap: 16px; padding-top: 20px; }
-    .result-identity { color: var(--accent-blue-soft); font: 600 12px/1.4 var(--font-mono); overflow-wrap: anywhere; }
-    .simple-summary { display: grid; gap: 8px; }
-    .simple-summary h3 { font-size: clamp(23px, 3vw, 31px); letter-spacing: -.035em; line-height: 1.1; }
-    .review-quick { padding: 10px 12px; border-left: 2px solid #52b5a6; border-radius: 0 8px 8px 0; background: #102834; font-size: 14px; }
-    .synthetic-banner { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
-    .synthetic-banner.is-synthetic { padding: 9px 11px; border: 1px solid #884150; border-radius: 8px; background: #311d2b; color: var(--danger); }
-    .result-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .score-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-    .score-row { min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #0e1828; }
-    .score-row:first-child { border-color: #3f6d68; background: #12272f; }
-    .score-row-label { color: var(--text-main); font-size: 13px; font-weight: 650; }
-    .score-row-value { font-weight: 700; font-size: clamp(16px, 2vw, 21px); line-height: 1.23; letter-spacing: -.02em; overflow-wrap: anywhere; }
-    .score-row p { color: var(--text-muted); font-size: 12px; line-height: 1.4; }
-    .score-scale { color: var(--text-muted); font-size: 12px; margin-top: -8px; }
-    .chart-section { display: grid; gap: 8px; }
-    .chart-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-    .chart-section a { font-size: 13px; font-weight: 650; }
-
-    .accordion { border: 1px solid var(--border); border-radius: var(--radius-sm); background: #0e1929; }
-    .accordion > summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 43px; padding: 10px 13px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 650; }
-    .accordion > summary::-webkit-details-marker { display: none; }
-    .accordion > summary::after { content: '+'; font-size: 18px; line-height: 1; color: var(--accent-blue-soft); }
-    .accordion[open] > summary::after { content: '−'; }
-    .accordion[open] > summary { border-bottom: 1px solid var(--border-subtle); }
-    .accordion-body { display: grid; gap: 14px; min-width: 0; padding: 14px; }
-    .inner-section { min-width: 0; display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
-    .inner-section:first-child { padding-top: 0; border: 0; }
-    .inner-title { color: var(--text-main); font-size: 14px; font-weight: 700; }
-    .detail-rows { display: grid; gap: 8px; }
-    .detail-row { display: grid; gap: 4px; padding: 9px 10px; border-radius: 8px; background: #162439; }
-    .detail-row-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .detail-row-title { font-size: 13px; font-weight: 700; }
-    .sub-tag, .metric-note, .review-lead, .review-evidence, .review-next-step { font-size: 13px; }
-    .sub-tag { color: var(--accent-blue-soft); }
-    .metric-note, .review-next-step, .review-lead span { color: var(--text-muted); }
-    .review-lead strong { display: block; }
-    .review-evidence { padding-left: 19px; }
-    .review-evidence li + li { margin-top: 6px; }
-    .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 8px 14px; font-size: 13px; }
-    .kv-label { display: block; color: var(--text-muted); font-size: 12px; }
-    .kv-val { color: var(--text-main); }
-    .table-scroll { max-width: 100%; overflow-x: auto; }
-    .data-table { min-width: 530px; width: 100%; border-collapse: collapse; font-size: 13px; }
-    .data-table th, .data-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border-subtle); }
-    .data-table th { color: var(--text-muted); }
-    .font-mono { font-family: var(--font-mono); }
-    .plot-container { min-height: 100px; padding: 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); text-align: center; }
-    .pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 650; }
-    .pill-spoc { color: #add5ff; background: #1e3658; }
-    .pill-qlp { color: #ddc4ff; background: #3a2c53; }
-
-    .advanced { background: #0e1929; }
-    .advanced > summary { gap: 8px; }
-    .advanced-status {
-      margin-left: auto;
-      color: var(--text-muted);
+    .research-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
       font-size: 12px;
-      font-weight: 500;
+      color: var(--text-muted);
       white-space: nowrap;
     }
-    .advanced-status.has-settings { color: var(--accent-blue-soft); }
-    .advanced-body { gap: 0; }
-    .advanced-group {
+
+    .research-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-teal);
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: radial-gradient(circle at 82% 55%, rgba(45, 212, 191, 0.16) 0%, rgba(17, 26, 41, 0.96) 58%), var(--bg-surface);
+      padding: 28px 32px;
       display: grid;
-      gap: 9px;
-      min-width: 0;
-      padding-block: 13px;
+      grid-template-columns: 1.35fr 0.65fr;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .hero-eyebrow {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--accent-teal);
+      margin-bottom: 10px;
+    }
+
+    .hero h1 {
+      font-size: 36px;
+      line-height: 1.12;
+      font-weight: 700;
+      letter-spacing: -0.7px;
+      color: var(--text-main);
+      margin-bottom: 12px;
+    }
+
+    .hero p {
+      font-size: 14px;
+      color: var(--text-soft);
+      max-width: 520px;
+    }
+
+    .hero-art {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+    }
+
+    .hero-art svg {
+      width: 100%;
+      max-width: 260px;
+      height: auto;
+      display: block;
+    }
+
+    .layout-grid {
+      display: grid;
+      grid-template-columns: 350px minmax(0, 1fr);
+      gap: 22px;
+      align-items: start;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .card-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .upload-zone {
+      border: 1.5px dashed var(--border);
+      background: rgba(13, 21, 34, 0.65);
+      border-radius: var(--radius-md);
+      padding: 24px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background-color 0.15s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .upload-zone:hover,
+    .upload-zone.dragover {
+      border-color: var(--accent-teal);
+      background: rgba(45, 212, 191, 0.06);
+    }
+
+    .upload-icon-box {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--accent-teal-dim);
+      border: 1px solid var(--accent-teal-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 4px;
+    }
+
+    .btn-secondary {
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      padding: 7px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      margin-top: 4px;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--accent-teal);
+      background: rgba(45, 212, 191, 0.08);
+    }
+
+    .or-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .or-divider::before,
+    .or-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border-subtle);
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-soft);
+    }
+
+    .field-label span {
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    input[type="text"],
+    input[type="number"] {
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-family: inherit;
+      width: 100%;
+      transition: border-color 0.15s;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus {
+      outline: none;
+      border-color: var(--accent-teal);
+      box-shadow: 0 0 0 2px rgba(94, 234, 212, 0.15);
+    }
+
+    input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent-teal);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .helper-text {
+      color: var(--text-muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    details.accordion {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface-2);
+    }
+
+    details.accordion > summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 11px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      user-select: none;
+    }
+
+    details.accordion > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .summary-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .summary-meta::after {
+      content: '+';
+      font-size: 15px;
+      color: var(--text-muted);
+      line-height: 1;
+    }
+
+    details.accordion[open] > summary .summary-meta::after {
+      content: '−';
+      color: var(--accent-teal);
+    }
+
+    details.accordion[open] > summary {
       border-bottom: 1px solid var(--border-subtle);
     }
-    .advanced-group:first-child { padding-top: 0; }
-    .advanced-group h3 { font-size: 13px; letter-spacing: .01em; }
-    .advanced-help { color: var(--text-muted); font-size: 12px; line-height: 1.45; }
-    .advanced-choice {
-      display: grid;
-      grid-template-columns: 17px minmax(0, 1fr);
-      align-items: start;
-      gap: 9px;
-      padding: 9px;
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      background: #142235;
-      cursor: pointer;
-    }
-    .advanced-choice:has(input:checked) { border-color: #428479; }
-    .advanced-choice:has(input:disabled) { cursor: default; opacity: .7; }
-    .advanced-choice input { width: 16px; height: 16px; margin: 2px 0 0; }
-    .advanced-choice .advanced-help { display: block; margin-top: 2px; font-weight: 400; }
-    .advanced-path > summary {
-      width: fit-content;
-      color: var(--accent-blue-soft);
-      font-size: 12px;
-      cursor: pointer;
-    }
-    .advanced-path .form-group { margin-top: 8px; }
-    .advanced-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-    .advanced-fields label { font-size: 12px; }
-    .advanced-fields input[type="number"][aria-invalid="true"] { border-color: var(--danger); }
-    .advanced-footer { display: flex; justify-content: flex-end; padding-top: 8px; }
-    .advanced-footer .text-button { padding: 5px 0; }
 
-    @media (max-width: 950px) {
-      .hero-copy { width: min(100%, 490px); }
-      .orbit-scene { right: -95px; opacity: .72; }
-      .layout-grid { grid-template-columns: minmax(260px, 315px) minmax(0, 1fr); gap: 14px; }
+    .accordion-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .advanced-trigger {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface-2);
+      padding: 11px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      font-family: inherit;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+
+    .advanced-trigger:hover {
+      border-color: var(--accent-teal-border);
+      background: rgba(45, 212, 191, 0.05);
+    }
+
+    .advanced-badge {
+      font-size: 11px;
+      color: var(--accent-teal);
+      font-weight: 600;
+    }
+
+    body.modal-open {
+      overflow: hidden;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(5, 9, 16, 0.78);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop[hidden] {
+      display: none;
+    }
+
+    .modal-dialog {
+      width: 100%;
+      max-width: 720px;
+      max-height: calc(100dvh - 32px);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .modal-header h2 {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .modal-close-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-surface-2);
+      color: var(--text-muted);
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-close-btn:hover {
+      color: var(--text-main);
+      border-color: var(--accent-teal);
+    }
+
+    .modal-body {
+      padding: 18px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .modal-top-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .modal-top-grid.single-col {
+      grid-template-columns: 1fr;
+    }
+
+    .modal-group {
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .modal-group-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .check-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+
+    .check-card:hover {
+      border-color: var(--accent-teal-border);
+    }
+
+    .check-card-title {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .check-card-desc {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.45;
+      margin-top: 2px;
+    }
+
+    .inline-disclosure > summary {
+      cursor: pointer;
+      list-style: none;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent-teal);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+    }
+
+    .inline-disclosure > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .inline-disclosure > summary::before {
+      content: '▸';
+      font-size: 11px;
+      transition: transform 0.15s;
+      display: inline-block;
+    }
+
+    .inline-disclosure[open] > summary::before {
+      transform: rotate(90deg);
+    }
+
+    .inline-disclosure[open] > summary {
+      margin-bottom: 8px;
+    }
+
+    .measurement-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px 12px;
+    }
+
+    .modal-footer {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border-subtle);
+      background: var(--bg-surface-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-muted);
+      border: none;
+      padding: 8px 4px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .btn-ghost:hover {
+      color: var(--text-main);
+    }
+
+    .modal-done-btn {
+      width: auto !important;
+      padding: 9px 20px !important;
+    }
+
+    button.btn-primary {
+      background: var(--accent-teal-bright);
+      color: #07131a;
+      border: none;
+      padding: 12px 16px;
+      border-radius: var(--radius-sm);
+      font-weight: 600;
+      font-size: 14px;
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      transition: background-color 0.15s, transform 0.1s;
+    }
+
+    button.btn-primary:hover:not(:disabled) {
+      background: var(--accent-teal);
+    }
+
+    button.btn-primary:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .error-alert {
+      background: rgba(248, 113, 113, 0.1);
+      border: 1px solid rgba(248, 113, 113, 0.4);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-size: 12px;
+      color: #fecaca;
+      line-height: 1.5;
+    }
+
+    .error-alert strong {
+      display: block;
+      color: #fca5a5;
+      margin-bottom: 4px;
+    }
+
+    .triage-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 11px;
+      border-radius: 9999px;
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    .badge-not-run { background: var(--bg-elevated); color: var(--text-muted); border: 1px solid var(--border); }
+    .badge-candidate { background: rgba(52, 211, 153, 0.14); color: var(--success); border: 1px solid rgba(52, 211, 153, 0.4); }
+    .badge-review { background: rgba(251, 191, 36, 0.14); color: var(--warning); border: 1px solid rgba(251, 191, 36, 0.4); }
+    .badge-false-positive { background: rgba(248, 113, 113, 0.14); color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.4); }
+
+    .empty-state,
+    .progress-state {
+      min-height: 330px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 32px 20px;
+      gap: 12px;
+    }
+
+    .state-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 4px;
+    }
+
+    .empty-state h3,
+    .progress-state h3 {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .empty-state p,
+    .progress-state p {
+      font-size: 13px;
+      color: var(--text-muted);
+      max-width: 360px;
+    }
+
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 2.5px solid var(--border);
+      border-top-color: var(--accent-teal);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .results-content {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .status-banner {
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      font-size: 12px;
+      border: 1px solid var(--accent-teal-border);
+      background: var(--accent-teal-dim);
+      color: var(--accent-teal-bright);
+    }
+
+    .status-banner.synthetic {
+      background: rgba(248, 113, 113, 0.12);
+      border-color: rgba(248, 113, 113, 0.4);
+      color: #fecaca;
+    }
+
+    .candidate-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .candidate-chip {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--accent-teal);
+      background: var(--accent-teal-dim);
+      border: 1px solid var(--accent-teal-border);
+      padding: 3px 9px;
+      border-radius: 6px;
+    }
+
+    .simple-summary {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .simple-summary h3 {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .review-quick {
+      padding: 10px 12px;
+      border-left: 2px solid var(--accent-teal);
+      background: rgba(45, 212, 191, 0.06);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      color: var(--text-soft);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .scope-note {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .score-section-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .score-primary-card {
+      padding: 14px 16px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--accent-teal-border);
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .score-primary-card .score-row-value {
+      font-size: 20px;
+      color: var(--accent-teal);
+    }
+
+    .comparison-group-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .score-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .score-row {
+      padding: 12px 14px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .score-row-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .score-row-value {
+      font-size: 16px;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      color: var(--text-main);
+    }
+
+    .visual-card {
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .visual-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 6px;
+      background: #fff;
+    }
+
+    .text-link {
+      color: var(--accent-teal);
+      font-size: 12px;
+      font-weight: 500;
+      text-decoration: none;
+    }
+
+    .text-link:hover {
+      text-decoration: underline;
+    }
+
+    .inner-section {
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .inner-section:first-child {
+      padding-top: 0;
+      border-top: none;
+    }
+
+    .inner-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .detail-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .detail-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 9px 11px;
+      background: var(--bg-surface);
+      border-radius: 6px;
+      font-size: 12px;
+    }
+
+    .detail-row-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .detail-row-title {
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .sub-tag {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--accent-teal);
+    }
+
+    .metric-note {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .review-lead {
+      font-size: 13px;
+      color: var(--text-main);
+      line-height: 1.5;
+    }
+
+    .review-lead strong {
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .review-lead span {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .review-evidence {
+      padding-left: 18px;
+      color: var(--text-soft);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .review-evidence li + li {
+      margin-top: 4px;
+    }
+
+    .guide-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .guide-list strong {
+      color: var(--text-main);
+    }
+
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 8px 14px;
+      font-size: 12px;
+    }
+
+    .kv-label {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .kv-val {
+      color: var(--text-main);
+    }
+
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    table.data-table th,
+    table.data-table td {
+      padding: 8px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    table.data-table th {
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .font-mono {
+      font-family: var(--font-mono);
+    }
+
+    .plot-container {
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      text-align: center;
+      min-height: 200px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .plot-container img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 600;
+      font-size: 11px;
+    }
+
+    .pill-spoc { background: var(--accent-teal-dim); color: var(--accent-teal); border: 1px solid var(--accent-teal-border); }
+    .pill-qlp { background: rgba(168, 85, 247, 0.16); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.4); }
+
+    @media (max-width: 920px) {
+      .hero { grid-template-columns: 1fr; padding: 22px; }
+      .hero-art { display: none; }
+      .layout-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 680px) {
+      .modal-top-grid { grid-template-columns: 1fr; }
+      .measurement-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 440px) {
+      .measurement-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 600px) {
+      .topbar-inner { padding: 12px 16px; }
+      .container { padding: 16px; gap: 16px; }
+      .hero h1 { font-size: 26px; }
       .card { padding: 18px; }
-      .score-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .score-list { grid-template-columns: 1fr; }
+      .modal-backdrop { padding: 10px; }
+      .modal-dialog { max-height: calc(100dvh - 20px); }
+      .modal-header, .modal-body, .modal-footer { padding-left: 16px; padding-right: 16px; }
     }
-    @media (max-width: 740px) {
-      .container { width: calc(100% - 32px); }
-      .header-inner { min-height: 58px; }
-      .workspace { padding-block: 16px 32px; }
-      .hero { min-height: 192px; padding: 22px; margin-bottom: 14px; }
-      .orbit-scene { right: -173px; opacity: .24; }
-      .layout-grid { grid-template-columns: minmax(0, 1fr); }
-      .result-state { min-height: 235px; }
-      .score-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+    .layout-grid.has-result {
+      grid-template-columns: minmax(0, 1fr);
     }
-    @media (max-width: 460px) {
-      .header-context { font-size: 11px; }
-      .hero h1 { font-size: 34px; }
-      .score-list { grid-template-columns: minmax(0, 1fr); }
-      .score-row { padding: 10px 12px; }
+
+    .container:has(.has-result) .hero,
+    #resultsContent[hidden],
+    #inputCard[hidden],
+    #newReviewBtn[hidden],
+    #uploadAuditPanel[hidden],
+    .visual-card[hidden],
+    .result-panel[hidden],
+    .print-brand,
+    .print-heading {
+      display: none;
     }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+
+    .review-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 14px;
     }
+
+    .review-actions .btn-ghost {
+      padding: 5px 9px;
+      font-size: 12px;
+    }
+
+    .status-banner, #scoreExplanation {
+      overflow-wrap: anywhere;
+    }
+
+    .result-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      gap: 4px;
+    }
+
+    .result-tab {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: transparent;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      padding: 9px clamp(8px, 2.2vw, 16px);
+      cursor: pointer;
+    }
+
+    .result-tab:hover,
+    .result-tab[aria-selected="true"] {
+      color: var(--accent-teal);
+    }
+
+    .result-tab[aria-selected="true"] {
+      border-bottom-color: var(--accent-teal);
+    }
+
+    .result-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .overview-grid,
+    .evidence-grid,
+    .diagnostic-context {
+      display: grid;
+      gap: 14px;
+      align-items: start;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .overview-grid {
+      grid-template-columns: minmax(220px, 0.85fr) minmax(0, 2.15fr);
+    }
+
+    .overview-grid:has(.visual-card[hidden]),
+    .diagnostic-context:has(#uploadAuditPanel[hidden]) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .overview-grid:not(:has(.visual-card[hidden])) .score-list {
+      grid-template-columns: 1fr;
+    }
+
+    .evidence-grid > .inner-section,
+    .diagnostic-context > .inner-section,
+    #diagnosticsPanel > .inner-section {
+      min-width: 0;
+      padding: 14px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .visual-card img {
+      object-fit: contain;
+      max-height: 400px;
+    }
+
+    .groq-card {
+      padding: 16px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--accent-teal-border);
+      border-radius: var(--radius-md);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .groq-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .groq-badge {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--accent-teal);
+      background: var(--accent-teal-dim);
+      border: 1px solid var(--accent-teal-border);
+      padding: 2px 8px;
+      border-radius: 9999px;
+    }
+
+    .groq-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text-soft);
+    }
+
+    .groq-summary {
+      color: var(--text-main);
+    }
+
+    .groq-evidence {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--text-soft);
+    }
+
+    .groq-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .groq-meta-grid strong {
+      color: var(--text-main);
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    @media (max-width: 760px) {
+      .overview-grid, .evidence-grid, .diagnostic-context, .groq-meta-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .overview-grid:not(:has(.visual-card[hidden])) .score-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 380px) {
+      .overview-grid:not(:has(.visual-card[hidden])) .score-list {
+        grid-template-columns: 1fr;
+      }
+    }
+
     @media print {
-      :root { color-scheme: light; --text-main: #111827; --text-muted: #40516c; --bg-primary: #fff; --bg-surface: #fff; --border: #9aa8bc; --border-subtle: #c7d0dc; --accent-blue-soft: #12564e; }
-      body, .hero, .accordion, .score-row, .score-row:first-child, .review-quick, .detail-row { background: #fff; color: var(--text-main); }
-      .container { width: 100%; }
-      .hero { min-height: 0; padding: 14px; }
-      .hero p:last-child { color: var(--text-muted); }
-      .orbit-scene, .input-card, .result-actions, .chart-section a { display: none; }
-      .layout-grid { display: block; }
-      .score-list, .chart-section { break-inside: avoid; }
-      .result-state { min-height: 0; }
+      @page { size: A4 portrait; margin: 12mm; }
+
+      :root {
+        --bg-primary: #fff;
+        --bg-surface: #fff;
+        --bg-surface-2: #fff;
+        --bg-elevated: #fff;
+        --border: #b8c4d3;
+        --border-subtle: #d1d9e3;
+        --text-main: #101828;
+        --text-muted: #344054;
+        --text-soft: #1d2939;
+        --accent-teal: #0e5f55;
+        --accent-teal-bright: #0e5f55;
+        --accent-teal-dim: transparent;
+        --accent-teal-border: #84aba5;
+      }
+
+      body { min-height: 0; line-height: 1.35; }
+      *:focus, *:focus-visible { outline: none !important; }
+      .topbar, .hero, #inputCard, #advancedModal, .result-tabs,
+      .supplemental-detail, .review-actions button, .text-link { display: none !important; }
+      .print-brand, .print-heading { display: revert; }
+      .print-heading { font-size: 12pt; margin-top: 5mm; }
+      .container, .layout-grid, #resultsCard, .result-panel,
+      .result-panel[hidden] {
+        display: block;
+        max-width: none;
+        padding: 0;
+        border: 0;
+      }
+      #resultsContent:not([hidden]) { display: block; }
+      #resultsContent > *, .result-panel > * { margin-top: 3mm; }
+      .card-header, .candidate-meta-row { padding-bottom: 2mm; }
+      .triage-badge, .pill, .status-banner.synthetic { color: var(--text-main); }
+      .overview-grid, .evidence-grid, .diagnostic-context { gap: 3mm; }
+      .overview-grid { grid-template-columns: 1fr 2fr; }
+      .evidence-grid, .diagnostic-context {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .evidence-grid { break-inside: avoid; }
+      .diagnostic-context:has(#uploadAuditPanel[hidden]) {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .visual-card img { max-height: 56mm; }
+      .score-primary-card, .score-row { padding: 6px 9px; }
+      .score-primary-card .helper-text { display: none; }
+      .score-section-stack, .score-list, .detail-rows { gap: 5px; }
+      .detail-row { padding: 6px 8px; }
+      .candidate-meta-row, .status-banner { padding-block: 5px; }
+      .evidence-grid > .inner-section, .diagnostic-context > .inner-section,
+      #diagnosticsPanel > .inner-section, .groq-card { padding: 8px 10px; }
+      #groqSection:has(#groqExplanationContent[style*="none"]) { display: none; }
+      .overview-grid, .evidence-grid > .inner-section,
+      .diagnostic-context > .inner-section, #diagnosticsPanel > .inner-section,
+      .data-table tr { break-inside: avoid; }
+      .print-heading, .inner-title { break-after: avoid; }
+      .table-scroll { overflow: visible; }
+      table.data-table { font-size: 8pt; }
+      table.data-table th, table.data-table td { padding: 4px 6px; }
+      .data-table td [style*="color:"] { color: var(--text-soft) !important; }
     }
   </style>
 </head>
-
 <body>
-  <header class="site-header">
-    <div class="container header-inner">
+  <header class="topbar">
+    <div class="topbar-inner">
       <div class="brand">
-        <span class="brand-logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35">
-            <circle cx="12" cy="12" r="4.25"/>
-            <ellipse cx="12" cy="12" rx="10.2" ry="4.6" transform="rotate(-34 12 12)"/>
-            <circle cx="19.7" cy="6.7" r="1.25" fill="currentColor" stroke="none"/>
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5eead4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="12" cy="12" rx="9.5" ry="4.2" transform="rotate(-25 12 12)"></ellipse>
+            <circle cx="12" cy="12" r="2.6" fill="#5eead4" stroke="none"></circle>
           </svg>
-        </span>
-        <span>ASTROVET</span>
+        </div>
+        <span class="brand-name">ASTROVET</span>
       </div>
-      <span class="header-context">TESS research tool</span>
+      <span class="research-pill"><span class="research-dot" aria-hidden="true"></span>TESS research tool</span>
     </div>
   </header>
-  <main class="container workspace">
-    <section class="hero" aria-labelledby="pageTitle">
-      <div class="hero-copy">
-        <p class="eyebrow">TESS light-curve analysis</p>
-        <h1 id="pageTitle">Review an exoplanet candidate</h1>
+
+  <div class="container">
+    <section class="hero" aria-label="Introduction">
+      <div>
+        <div class="hero-eyebrow">TESS light-curve analysis</div>
+        <h1>Review an exoplanet candidate</h1>
         <p>Upload a TESS light curve to look for repeating dips in a star’s brightness and see what the evidence supports.</p>
       </div>
-      <div class="orbit-scene" aria-hidden="true">
-        <span class="orbit outer"></span><span class="orbit middle"></span>
-        <span class="orbit inner"></span><span class="orbit-star"></span>
+      <div class="hero-art" aria-hidden="true">
+        <svg viewBox="0 0 260 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="48" cy="36" r="1.2" fill="#94a3b8" opacity="0.6" />
+          <circle cx="98" cy="20" r="1" fill="#5eead4" opacity="0.7" />
+          <circle cx="215" cy="24" r="1.4" fill="#94a3b8" opacity="0.5" />
+          <circle cx="238" cy="70" r="1.1" fill="#5eead4" opacity="0.6" />
+          <circle cx="42" cy="125" r="1.3" fill="#94a3b8" opacity="0.45" />
+          <circle cx="210" cy="134" r="1.2" fill="#5eead4" opacity="0.55" />
+          <ellipse cx="145" cy="82" rx="92" ry="30" transform="rotate(-18 145 82)" stroke="#5eead4" stroke-opacity="0.22" stroke-width="1.2" />
+          <ellipse cx="145" cy="82" rx="64" ry="20" transform="rotate(-18 145 82)" stroke="#5eead4" stroke-opacity="0.32" stroke-width="1.2" />
+          <ellipse cx="145" cy="82" rx="38" ry="11" transform="rotate(-18 145 82)" stroke="#5eead4" stroke-opacity="0.4" stroke-width="1.2" />
+          <circle cx="145" cy="82" r="18" fill="url(#starGlow)" />
+          <circle cx="195" cy="48" r="3.4" fill="#f1f5f9" />
+          <defs>
+            <radialGradient id="starGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(145 82) rotate(90) scale(18)">
+              <stop stop-color="#e6fffa" />
+              <stop offset="0.55" stop-color="#5eead4" />
+              <stop offset="1" stop-color="#14b8a6" stop-opacity="0.2" />
+            </radialGradient>
+          </defs>
+        </svg>
       </div>
     </section>
 
-    <div class="layout-grid">
-      <section class="card input-card" aria-labelledby="inputTitle">
-        <div class="card-heading">
-          <h2 id="inputTitle">Add a light curve</h2>
-          <p class="helper-text">Start with a TESS file, or look up a known candidate.</p>
+    <div class="layout-grid" id="reviewLayout">
+      <!-- Input Column -->
+      <aside class="card" id="inputCard" aria-label="Light-curve input">
+        <div>
+          <h2 class="card-title">Add a light curve</h2>
+          <p class="card-subtitle">Start with a TESS file, or look up a known candidate.</p>
         </div>
-        <div class="upload-zone" id="dropZone">
-          <input type="file" id="fitsFileInput" accept=".fits,.fits.gz" hidden>
-          <span class="upload-glyph" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 16V4m-4 4 4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>
-            </svg>
-          </span>
+
+        <div class="upload-zone" id="dropZone" role="button" tabindex="0" aria-label="Drop a TESS FITS file here or press Enter to choose a file" onclick="document.getElementById('fitsFileInput').click()">
+          <input type="file" id="fitsFileInput" accept=".fits,.fits.gz" style="display:none" onchange="handleFileSelected(this.files)">
           <div id="uploadPrompt">
-            <strong>Drop a TESS FITS file here</strong>
-            <p class="upload-instructions">.fits or .fits.gz · up to 50 MB</p>
+            <div class="upload-icon-box" aria-hidden="true" style="margin:0 auto 8px;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5eead4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+            </div>
+            <div style="font-size:13px; font-weight:600; color:var(--text-main);">Drop a TESS FITS file here</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">.fits or .fits.gz · up to 50 MB</div>
+            <button type="button" class="btn-secondary" onclick="event.stopPropagation(); document.getElementById('fitsFileInput').click()">Choose file</button>
           </div>
-          <div id="uploadSelected" hidden aria-live="polite">
-            <div class="upload-filename" id="fileName"></div>
-            <p class="upload-instructions" id="fileSize"></p>
-          </div>
-          <div class="upload-actions">
-            <button type="button" class="secondary-button" id="chooseFileBtn">Choose file</button>
-            <button type="button" class="text-button" id="removeFileBtn" hidden>Remove</button>
-          </div>
+          <div id="uploadSelected" style="display:none; font-family:var(--font-mono); font-size:12px; color:var(--accent-teal); word-break:break-all;"></div>
         </div>
 
-        <div class="separator" id="lookupDivider">or find a candidate</div>
+        <div class="or-divider">or find a candidate</div>
+
         <div class="form-group">
-          <label for="candidateIdInput">Candidate ID <span class="optional-label">(optional with upload)</span></label>
-          <input type="text" id="candidateIdInput" value="" placeholder="e.g. 390651552-1-S23" autocomplete="off">
+          <label class="field-label" for="candidateIdInput">Candidate ID <span>(optional with upload)</span></label>
+          <input type="text" id="candidateIdInput" value="" placeholder="e.g. 390651552-1-S23">
         </div>
 
-        <details class="accordion advanced" id="advancedOptions">
-          <summary id="advancedSummary">Advanced options <span class="advanced-status" id="advancedStatus">Optional</span></summary>
-          <div class="accordion-body advanced-body">
-            <section id="lookupSourceOptions" class="advanced-group" aria-labelledby="lookupSourceTitle">
-              <h3 id="lookupSourceTitle">Data for candidate lookup</h3>
-              <label class="advanced-choice">
-                <input type="checkbox" id="retrieveMastCheck">
-                <span>Allow a NASA MAST download
-                  <span class="advanced-help" id="mastHelp">Fetch a TESS SPOC light curve if the candidate is missing from local data.</span>
-                </span>
-              </label>
-              <details class="advanced-path" id="serverPathOptions">
-                <summary>Use a FITS path on the server</summary>
-                <div class="form-group">
-                  <label for="fitsPathInput">FITS file path</label>
-                  <input type="text" id="fitsPathInput" value="" placeholder="e.g. data/raw/mast/example.fits" aria-describedby="fitsPathHelp" spellcheck="false">
-                  <p class="advanced-help" id="fitsPathHelp">Use a file in an approved server folder. For other files, use Choose file.</p>
-                </div>
-              </details>
-            </section>
+        <button type="button" class="advanced-trigger" id="advancedOptionsBtn" aria-haspopup="dialog" aria-controls="advancedModal" aria-expanded="false" onclick="openAdvancedModal()">
+          <span>Advanced options</span>
+          <span class="summary-meta" id="advancedTriggerMeta">Optional</span>
+        </button>
 
-            <section class="advanced-group" aria-labelledby="comparisonTitle">
-              <h3 id="comparisonTitle">ExoMiner++ comparison</h3>
-              <label class="advanced-choice">
-                <input type="checkbox" id="dockerBaselineCheck">
-                <span>Run ExoMiner++ in Docker
-                  <span class="advanced-help">The NASA catalog is the default. A live run takes longer and requires Docker.</span>
-                </span>
-              </label>
-            </section>
+        <div id="errorAlert" class="error-alert" role="alert" aria-live="polite" style="display:none;"></div>
 
-            <section class="advanced-group" aria-labelledby="transitSettingsTitle">
-              <h3 id="transitSettingsTitle">Known transit measurements</h3>
-              <p class="advanced-help" id="transitSettingsHelp">Leave blank to let ASTROVET search the light curve.</p>
-              <div class="advanced-fields" aria-describedby="transitSettingsHelp">
-                <div class="form-group">
-                  <label for="period">Period <span class="optional-label">(days)</span></label>
-                  <input type="number" step="any" inputmode="decimal" id="period" placeholder="Auto">
+        <button class="btn-primary" id="vetBtn" type="button" onclick="runPipelineAction()">
+          <span>Analyze light curve &rarr;</span>
+        </button>
+      </aside>
+
+      <!-- Results Column -->
+      <main class="card" id="resultsCard" aria-label="Review results">
+        <div class="card-header">
+          <h2 class="card-title" id="resultsHeading" tabindex="-1"><span class="print-brand">ASTROVET · </span>Review result</h2>
+          <div class="review-actions" aria-live="polite">
+            <span id="triageBadge" class="triage-badge badge-not-run">Not started</span>
+            <button class="btn-ghost" type="button" id="newReviewBtn" aria-controls="inputCard" aria-expanded="false" hidden>Change input</button>
+          </div>
+        </div>
+
+        <!-- Initial Empty State -->
+        <div id="emptyState" class="empty-state">
+          <div class="state-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7h5l2 10 4-10h7"></path>
+            </svg>
+          </div>
+          <h3>Your evidence will appear here</h3>
+          <p>Run an analysis to see the review outcome, light curve, and the checks behind it.</p>
+        </div>
+
+        <!-- In-Progress State -->
+        <div id="analysisProgress" class="progress-state" aria-live="polite" style="display:none;">
+          <div class="spinner" aria-hidden="true"></div>
+          <h3>Analyzing light curve&hellip;</h3>
+          <p>Checking data quality, searching for repeating dips, and scoring transit patterns.</p>
+        </div>
+
+        <!-- Populated Results (Shown after a successful run) -->
+        <div id="resultsContent" class="results-content" hidden>
+          <div id="statusBanner" class="status-banner" style="display:none;"></div>
+
+          <div class="candidate-meta-row">
+            <div>
+              <span class="helper-text">Candidate:</span>
+              <span id="resultCandidateId" class="candidate-chip">--</span>
+            </div>
+            <div class="review-actions">
+              <a id="fullReportLink" class="text-link" href="#" style="display:none;">Download report</a>
+              <button class="btn-ghost" type="button" onclick="window.print()">Print review</button>
+            </div>
+          </div>
+
+          <div class="result-tabs" role="tablist" aria-label="Result sections">
+            <button class="result-tab" id="overviewTab" type="button" role="tab" aria-selected="true" aria-controls="overviewPanel">Overview</button>
+            <button class="result-tab" id="evidenceTab" type="button" role="tab" aria-selected="false" aria-controls="evidencePanel" tabindex="-1">Evidence</button>
+            <button class="result-tab" id="diagnosticsTab" type="button" role="tab" aria-selected="false" aria-controls="diagnosticsPanel" tabindex="-1">Diagnostics</button>
+          </div>
+
+          <section class="result-panel" id="overviewPanel" role="tabpanel" aria-labelledby="overviewTab" tabindex="0">
+            <div class="simple-summary">
+              <h3 id="summaryHeading">Your result will appear here</h3>
+              <p id="triageExplanation" class="helper-text">Upload a candidate file and run analysis to view automated vetting metrics.</p>
+              <p id="plainReviewQuick" class="review-quick" style="display:none;"></p>
+              <p class="scope-note">Use these scores to prioritize candidates for human review. Planet confirmation requires follow-up evidence.</p>
+            </div>
+            <div class="overview-grid">
+              <div class="score-section-stack">
+                <div class="score-primary-card">
+                  <div>
+                    <span class="score-row-label" style="display:block; color:var(--text-soft);">ASTROVET pattern score</span>
+                    <span class="helper-text" style="font-size:11px;">Independent ASTROVET result from this light curve</span>
+                  </div>
+                  <span class="score-row-value" id="valAstrovetScore">N/A</span>
                 </div>
-                <div class="form-group">
-                  <label for="epoch">Epoch <span class="optional-label">(BTJD)</span></label>
-                  <input type="number" step="any" inputmode="decimal" id="epoch" placeholder="Auto">
-                </div>
-                <div class="form-group">
-                  <label for="duration">Duration <span class="optional-label">(hours)</span></label>
-                  <input type="number" step="any" inputmode="decimal" id="duration" placeholder="Auto">
-                </div>
-                <div class="form-group">
-                  <label for="depth">Depth <span class="optional-label">(ppm)</span></label>
-                  <input type="number" step="any" inputmode="decimal" id="depth" placeholder="Auto">
+
+                <div class="comparison-group-label">Reference comparisons</div>
+                <div class="score-list">
+                  <div class="score-row">
+                    <span class="score-row-label">NASA ExoMiner</span>
+                    <span class="score-row-value" id="valBaselineScore">N/A</span>
+                  </div>
+                  <div class="score-row">
+                    <span class="score-row-label">Follow-up comparison</span>
+                    <span class="score-row-value" id="valCalibratedProb">N/A</span>
+                  </div>
                 </div>
               </div>
-              <p id="advancedError" class="notice-error" role="alert" hidden></p>
-            </section>
-            <div class="advanced-footer">
-              <button type="button" class="text-button" id="resetAdvancedBtn" disabled>Reset advanced options</button>
+
+              <section id="lightcurveVisualCard" aria-live="polite" class="visual-card" hidden>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+                  <h3 style="margin:0; font-size:14px;">Observed light curve</h3>
+                  <a id="lightcurveDownload" class="text-link" href="#" download>Download chart</a>
+                </div>
+                <p class="helper-text">Brightness over time (left) and measurements folded around the candidate dip (right). Lower points indicate dimming.</p>
+                <img id="lightcurveVisual" src="" alt="Two plots made from the uploaded TESS FITS light curve: brightness over time and measurements lined up around a possible transit.">
+              </section>
             </div>
-          </div>
-        </details>
-
-        <button type="button" class="btn-primary" id="vetBtn">
-          <span id="vetButtonLabel">Analyze light curve</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 12h15m-6-6 6 6-6 6"/>
-          </svg>
-        </button>
-        <p id="errorAlert" class="notice-error" role="alert" hidden></p>
-      </section>
-
-      <section class="card" id="resultsCard" aria-labelledby="resultsTitle">
-        <div class="results-header">
-          <h2 id="resultsTitle">Review result</h2>
-          <span id="triageBadge" class="triage-badge badge-not-run">Not started</span>
-        </div>
-
-        <div class="result-state" id="emptyResult">
-          <span class="empty-glyph" aria-hidden="true">
-            <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M6 8v24h28" opacity=".55"/>
-              <path d="M9 16h5l4 2 3 8 4-9 4-2h6"/>
-              <circle cx="21" cy="26" r="2" fill="currentColor" stroke="none"/>
-            </svg>
-          </span>
-          <h3 id="emptyResultTitle">Your evidence will appear here</h3>
-          <p id="emptyResultCopy" class="helper-text">Run an analysis to see the review outcome, light curve, and the checks behind it.</p>
-        </div>
-
-        <div class="result-state" id="loadingResult" role="status" hidden>
-          <span class="spinner" aria-hidden="true"></span>
-          <h3>Analyzing the light curve</h3>
-          <p class="helper-text">ASTROVET is checking data quality and looking for repeating dips.</p>
-        </div>
-
-        <div id="reviewResult" class="results-content" hidden>
-          <div class="simple-summary" aria-live="polite">
-            <p id="resultIdentity" class="result-identity"></p>
-            <h3 id="summaryHeading">Review complete</h3>
-            <p id="triageExplanation" class="summary-note"></p>
-            <p id="plainReviewQuick" class="review-quick"></p>
-          </div>
-
-          <div class="score-list" aria-label="Review scores">
-            <div class="score-row">
-              <span class="score-row-label">Pattern score</span>
-              <span class="score-row-value" id="valAstrovetScore">N/A</span>
-              <p id="overviewScoreMode">ASTROVET ranking</p>
-            </div>
-            <div class="score-row">
-              <span class="score-row-label">Follow-up comparison</span>
-              <span class="score-row-value" id="valCalibratedProb">N/A</span>
-              <p>Selected research sample</p>
-            </div>
-            <div class="score-row">
-              <span class="score-row-label">NASA ExoMiner++</span>
-              <span class="score-row-value" id="valBaselineScore">N/A</span>
-              <p>External comparison</p>
-            </div>
-          </div>
-          <p class="score-scale">These scores guide review. Planet confirmation requires independent evidence.</p>
-
-          <div class="result-actions">
-            <a id="fullReportLink" class="secondary-button" hidden download>Download review report</a>
-          </div>
-          <p class="synthetic-banner" id="statusBanner"></p>
-
-          <section id="lightcurveVisualCard" class="chart-section" aria-labelledby="lightcurveHeading" hidden>
-            <div class="chart-heading">
-              <h3 id="lightcurveHeading" class="inner-title">Light curve</h3>
-              <a id="lightcurveDownload" download>Download chart</a>
-            </div>
-            <p class="helper-text">Left: brightness over time. Right: readings aligned around the possible transit.</p>
-            <img id="lightcurveVisual" alt="TESS brightness over time and around a possible transit."
-              style="display:block; width:100%; height:auto; border-radius:8px; background:#fff;">
-            <p id="lightcurveError" class="helper-text" hidden>The light-curve image could not be loaded.</p>
           </section>
 
-          <details class="accordion plain-language-review">
-            <summary>Why this result?</summary>
-            <div class="accordion-body">
-              <div class="inner-section">
-                <div class="review-lead" aria-live="polite">
-                  <strong id="plainReviewHeading">What this review can tell you</strong>
-                  <span id="plainReviewSummary">ASTROVET looks for repeated drops in a star’s brightness and checks whether
-                    the pattern resembles previously followed-up candidates. A low score does not prove that a planet is
-                    absent.</span>
+          <section class="result-panel" id="evidencePanel" role="tabpanel" aria-labelledby="evidenceTab" tabindex="0" hidden>
+            <h3 class="print-heading">Evidence and score explanations</h3>
+            <div id="groqSection" class="groq-card">
+              <div class="groq-header">
+                <span class="inner-title" style="font-size:13px;">AI plain-language summary (Groq)</span>
+                <span class="groq-badge">Optional · scores unchanged</span>
+              </div>
+              <div id="groqExplanationStatus" class="helper-text" aria-live="polite">Available when GROQ_API_KEY is configured locally. ASTROVET analysis does not depend on Groq.</div>
+              <div id="groqExplanationContent" class="groq-body" style="display:none;">
+                <p id="groqExplanationSummary" class="groq-summary"></p>
+                <ul id="groqExplanationEvidence" class="groq-evidence"></ul>
+                <div class="groq-meta-grid">
+                  <div><strong>Limitations</strong><span id="groqExplanationLimitations"></span></div>
+                  <div><strong>Suggested next step</strong><span id="groqExplanationNextStep"></span></div>
                 </div>
-                <ul class="review-evidence" id="plainReviewEvidence" aria-live="polite">
-                  <li>After analysis, this list will explain which checks were weak, disagreed, or could not run for this
-                    file.</li>
+              </div>
+            </div>
+
+            <div class="evidence-grid">
+              <div class="inner-section">
+                <div class="review-lead">
+                  <strong id="plainReviewHeading">What this review can tell you</strong>
+                  <span id="plainReviewSummary">ASTROVET looks for repeated drops in a star’s brightness and checks whether the pattern resembles previously followed-up candidates. A low score does not prove that a planet is absent.</span>
+                </div>
+                <ul class="review-evidence" id="plainReviewEvidence">
+                  <li>After analysis, this list will explain which checks were weak, disagreed, or could not run for this file.</li>
                 </ul>
               </div>
 
@@ -651,47 +1537,47 @@
                 <div class="detail-rows">
                   <div class="detail-row">
                     <div class="detail-row-head">
-                      <span class="detail-row-title">ExoMiner</span>
+                      <span class="detail-row-title">NASA ExoMiner comparison</span>
                       <span class="sub-tag" id="valBaselineMode">Not checked yet</span>
                     </div>
-                    <span class="metric-note" id="noteBaseline">A NASA reference score may be unavailable for this target.
-                      Missing is not a negative finding.</span>
+                    <span class="metric-note" id="noteBaseline">A NASA reference score may be unavailable for this target. Missing is not a negative finding.</span>
                   </div>
                   <div class="detail-row">
                     <div class="detail-row-head">
-                      <span class="detail-row-title">Pattern score</span>
+                      <span class="detail-row-title">ASTROVET pattern score</span>
                       <span class="sub-tag" id="valAstrovetMode">Waiting for analysis</span>
                     </div>
-                    <span class="metric-note" id="noteAstrovet">A 0–100 ranking from the model; it is not a planet
-                      probability.</span>
-                    <span class="metric-note">Model uncertainty: <strong style="color:var(--text-main);"><span
-                          id="valUncertainty">N/A</span></strong> (<span id="valUncertaintyMode">Waiting for
-                        analysis</span>) — <span id="noteUncertainty">Uncertainty will appear after analysis.</span></span>
+                    <span class="metric-note" id="noteAstrovet">A 0–100 ranking from the model; it is not a planet probability.</span>
+                    <span class="metric-note">Model uncertainty: <strong style="color:var(--text-main);"><span id="valUncertainty">N/A</span></strong> (<span id="valUncertaintyMode">Waiting for analysis</span>) — <span id="noteUncertainty">Uncertainty will appear after analysis.</span></span>
                   </div>
                   <div class="detail-row">
                     <div class="detail-row-head">
                       <span class="detail-row-title">Follow-up comparison</span>
                       <span class="sub-tag" id="valCalibratedMode">Waiting for analysis</span>
                     </div>
-                    <span class="metric-note" id="noteCalibrated">This comparison is based on a selected research sample,
-                      not all stars.</span>
+                    <span class="metric-note" id="noteCalibrated">This comparison is based on a selected research sample, not all stars.</span>
                   </div>
                 </div>
               </div>
-
-              <div class="inner-section">
-                <p class="review-next-step"><strong>Next step:</strong> Open the plots and measurements below, check any
-                  file-quality warnings or search disagreements, and have a human reviewer inspect uncertain cases. Only
-                  independent observations can confirm a planet.</p>
-              </div>
             </div>
-          </details>
+            <details class="accordion supplemental-detail">
+              <summary>How to read these checks <span class="summary-meta" aria-hidden="true"></span></summary>
+              <div class="accordion-body">
+                <ul class="guide-list">
+                  <li><strong>Clean data:</strong> Unreliable TESS readings are removed and gaps are kept visible; fewer usable readings mean weaker evidence.</li>
+                  <li><strong>Repeating dips:</strong> Two searches check for repeating dips. Matching timing supports a repeating signal, though not its cause.</li>
+                  <li><strong>Other explanations:</strong> Unequal alternating dips or an extra dip between transits can point to an eclipsing pair of stars or noise.</li>
+                  <li><strong>Score meaning:</strong> Scores rank similarity to the labeled follow-up sample—neither is the true planet probability across all stars.</li>
+                  <li><strong>Missing scores:</strong> “Not available” means no catalog match, Docker run, or model output was produced—not evidence against a planet.</li>
+                </ul>
+              </div>
+            </details>
+          </section>
 
-          <details class="accordion technical-details">
-            <summary>Data quality and technical details</summary>
-            <div class="accordion-body">
-              <!-- Upload Audit Banner (Shown when a file is uploaded) -->
-              <div id="uploadAuditPanel" class="inner-section" style="display:none;">
+          <section class="result-panel" id="diagnosticsPanel" role="tabpanel" aria-labelledby="diagnosticsTab" tabindex="0" hidden>
+            <h3 class="print-heading">Data quality and diagnostics</h3>
+            <div class="diagnostic-context">
+              <div id="uploadAuditPanel" class="inner-section" hidden>
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                   <div class="inner-title" style="display:flex; align-items:center; gap:8px;">
                     <span>File check</span>
@@ -703,346 +1589,435 @@
                   <div><span class="kv-label">Star &amp; sector</span><span class="kv-val" id="auditTargetSector">--</span></div>
                   <div><span class="kv-label">Usable readings</span><span class="kv-val" id="auditCadenceRetention">--</span></div>
                   <div><span class="kv-label">Observing stretches</span><span class="kv-val" id="auditSegmentsCount">--</span></div>
-                  <div><span class="kv-label">File ID (SHA-256)</span><span class="kv-val font-mono" id="auditSha256"
-                      style="word-break:break-all; font-size:11px;">--</span></div>
+                  <div><span class="kv-label">File ID (SHA-256)</span><span class="kv-val font-mono" id="auditSha256" style="word-break:break-all; font-size:11px;">--</span></div>
                 </div>
                 <div id="auditWarnings" style="color:#fca5a5; font-size:11px;"></div>
               </div>
 
               <div class="inner-section">
                 <div class="inner-title">Model clues</div>
-                <div style="font-size:12px; color:var(--text-muted);">Pattern-learning component: <strong
-                    id="sslStatus" style="color:var(--text-main);">Not run</strong></div>
-                <pre id="scoreExplanation"
-                  style="white-space:pre-wrap; font-family:inherit; font-size:12px; line-height:1.5; color:var(--text-main);">A plain-language explanation will appear after analysis.</pre>
-                <div style="font-size:11px; color:var(--text-muted);">These clues show what influenced the model; they do
-                  not prove what caused the signal.</div>
-                <div style="margin-top:4px; padding-top:8px; border-top:1px solid var(--border-subtle);">
-                  <div style="font-size:11px; font-weight:600; color:var(--text-muted); margin-bottom:2px;">Optional Groq AI
-                    summary</div>
-                  <div id="groqExplanationStatus" class="helper-text" style="font-size:12px;" aria-live="polite">Provides an optional plain-language summary when available.</div>
-                  <div id="groqExplanationContent" style="display:none; font-size:12px; line-height:1.5; margin-top:6px;">
-                    <p id="groqExplanationSummary"></p>
-                    <ul id="groqExplanationEvidence" style="padding-left:18px; margin:4px 0;"></ul>
-                    <p><strong>Limitations:</strong> <span id="groqExplanationLimitations"></span></p>
-                    <p><strong>Suggested next step:</strong> <span id="groqExplanationNextStep"></span></p>
-                  </div>
-                </div>
-              </div>
-
-              <section id="pixelImageCard" aria-live="polite" class="inner-section" style="display:none;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-                  <span class="inner-title">TESS camera cutout</span>
-                  <a id="pixelImageDownload" href="#" download
-                    style="display:none; color:var(--accent-blue-soft); font-size:12px;">Download pixel image</a>
-                </div>
-                <p id="pixelImageMessage" class="helper-text" style="font-size:12px;">Looking for matching TESS pixel
-                  data…</p>
-                <img id="pixelImagePreview"
-                  alt="Median TESS image cutout showing pixel brightness around the target star."
-                  style="display:none; width:min(100%, 680px); height:auto; border-radius:6px; background:#fff;">
-              </section>
-
-              <div class="inner-section">
-                <div class="inner-title">Dip measurements</div>
-                <p class="helper-text" style="font-size:12px;">These measurements describe the dip shape. None can confirm a
-                  planet alone.</p>
-                <div class="table-scroll">
-                  <table class="data-table">
-                    <thead>
-                      <tr>
-                        <th>Check</th>
-                        <th>Measurement</th>
-                        <th>Result</th>
-                        <th>Meaning</th>
-                      </tr>
-                    </thead>
-                    <tbody id="physicsTableBody">
-                      <tr>
-                        <td>How deep is the dip?</td>
-                        <td class="font-mono">--</td>
-                        <td><span style="color:var(--text-muted);">Not measured</span></td>
-                        <td>Will be checked after analysis.</td>
-                      </tr>
-                      <tr>
-                        <td>How long does the dip last?</td>
-                        <td class="font-mono">--</td>
-                        <td><span style="color:var(--text-muted);">Not measured</span></td>
-                        <td>Will be checked after analysis.</td>
-                      </tr>
-                      <tr>
-                        <td>How well does the shape fit?</td>
-                        <td class="font-mono">--</td>
-                        <td><span style="color:var(--text-muted);">Not measured</span></td>
-                        <td>Will be checked after analysis.</td>
-                      </tr>
-                      <tr>
-                        <td>Are alternating dips alike?</td>
-                        <td class="font-mono">--</td>
-                        <td><span style="color:var(--text-muted);">Not measured</span></td>
-                        <td>Will be checked after analysis.</td>
-                      </tr>
-                      <tr>
-                        <td>Is there another dip between transits?</td>
-                        <td class="font-mono">--</td>
-                        <td><span style="color:var(--text-muted);">Not measured</span></td>
-                        <td>Will be checked after analysis.</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div class="inner-section">
-                <div class="inner-title">Repeating-dip search</div>
-                <p class="helper-text" style="font-size:12px;">Two search methods look for repeating dips. Agreement
-                  supports a repeating signal, not its cause.</p>
-                <div class="table-scroll">
-                  <table class="data-table">
-                    <thead>
-                      <tr>
-                        <th>Search</th>
-                        <th>Period</th>
-                        <th>Signal strength</th>
-                        <th title="Time shown in the TESS Barycentric Julian Date system">Transit time (BTJD)</th>
-                        <th>Duration</th>
-                        <th>Alternating dips</th>
-                        <th>Match to supplied details</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td>Box-shaped (BLS)</td>
-                        <td class="font-mono" id="blsPeriod">--</td>
-                        <td class="font-mono" id="blsMetric">--</td>
-                        <td class="font-mono" id="blsEpoch">--</td>
-                        <td class="font-mono" id="blsDuration">--</td>
-                        <td>N/A</td>
-                        <td id="blsAgreement">--</td>
-                      </tr>
-                      <tr>
-                        <td>Planet-shaped (TLS)</td>
-                        <td class="font-mono" id="tlsPeriod">--</td>
-                        <td class="font-mono" id="tlsMetric">--</td>
-                        <td class="font-mono" id="tlsEpoch">--</td>
-                        <td class="font-mono" id="tlsDuration">--</td>
-                        <td class="font-mono" id="tlsOddEven">--</td>
-                        <td id="tlsAgreement">--</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div class="inner-section">
-                <div class="inner-title">Diagnostic plot</div>
-                <div class="plot-container" id="plotContainer">
-                  <div id="plotPlaceholder" style="color:var(--text-muted); font-size:12px; padding:28px 16px;">
-                    No diagnostic plot was produced for this run.
-                  </div>
-                  <img id="diagnosticPlot" alt="Transit Diagnostics"
-                    style="display:none; max-width:100%; height:auto; border-radius:var(--radius-sm);"
-                    onerror="this.style.display='none'; document.getElementById('plotPlaceholder').style.display='block'; document.getElementById('plotPlaceholder').innerText='Diagnostic plot not available for this candidate.';">
-                </div>
+                <div style="font-size:12px; color:var(--text-muted);">Pattern-learning component: <strong id="sslStatus" style="color:var(--text-main);">Not run</strong></div>
+                <pre id="scoreExplanation" style="white-space:pre-wrap; font-family:inherit; font-size:12px; line-height:1.5; color:var(--text-main);">A plain-language explanation will appear after analysis.</pre>
               </div>
             </div>
-          </details>
+
+            <div class="inner-section">
+              <div class="inner-title">Dip measurements</div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Check</th>
+                      <th>Measurement</th>
+                      <th>Result</th>
+                      <th>Meaning</th>
+                    </tr>
+                  </thead>
+                  <tbody id="physicsTableBody">
+                    <tr><td>How deep is the dip?</td><td class="font-mono">--</td><td><span style="color:var(--text-muted);">Not measured</span></td><td>Will be checked after analysis.</td></tr>
+                    <tr><td>How long does the dip last?</td><td class="font-mono">--</td><td><span style="color:var(--text-muted);">Not measured</span></td><td>Will be checked after analysis.</td></tr>
+                    <tr><td>How well does the shape fit?</td><td class="font-mono">--</td><td><span style="color:var(--text-muted);">Not measured</span></td><td>Will be checked after analysis.</td></tr>
+                    <tr><td>Are alternating dips alike?</td><td class="font-mono">--</td><td><span style="color:var(--text-muted);">Not measured</span></td><td>Will be checked after analysis.</td></tr>
+                    <tr><td>Is there another dip between transits?</td><td class="font-mono">--</td><td><span style="color:var(--text-muted);">Not measured</span></td><td>Will be checked after analysis.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="inner-section">
+              <div class="inner-title">Repeating-dip search</div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Search</th>
+                      <th>Period</th>
+                      <th>Signal strength</th>
+                      <th title="Time shown in the TESS Barycentric Julian Date system">Transit time (BTJD)</th>
+                      <th>Duration</th>
+                      <th>Alternating dips</th>
+                      <th>Match to supplied details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Box-shaped (BLS)</td>
+                      <td class="font-mono" id="blsPeriod">--</td>
+                      <td class="font-mono" id="blsMetric">--</td>
+                      <td class="font-mono" id="blsEpoch">--</td>
+                      <td class="font-mono" id="blsDuration">--</td>
+                      <td>N/A</td>
+                      <td id="blsAgreement">--</td>
+                    </tr>
+                    <tr>
+                      <td>Planet-shaped (TLS)</td>
+                      <td class="font-mono" id="tlsPeriod">--</td>
+                      <td class="font-mono" id="tlsMetric">--</td>
+                      <td class="font-mono" id="tlsEpoch">--</td>
+                      <td class="font-mono" id="tlsDuration">--</td>
+                      <td class="font-mono" id="tlsOddEven">--</td>
+                      <td id="tlsAgreement">--</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <details class="accordion supplemental-detail">
+              <summary>Diagnostic plot and TESS camera cutout <span class="summary-meta" aria-hidden="true"></span></summary>
+              <div class="accordion-body">
+                <div class="inner-title">Full diagnostic plot</div>
+                <div class="plot-container" id="plotContainer">
+                  <div id="plotPlaceholder" style="color:var(--text-muted); font-size:12px; padding:28px 16px;">
+                    The diagnostic plot will appear after analysis.
+                  </div>
+                  <img id="diagnosticPlot" src="" alt="Transit Diagnostics" style="display:none; max-width:100%; height:auto; border-radius:var(--radius-sm);" onerror="this.style.display='none'; document.getElementById('plotPlaceholder').style.display='block'; document.getElementById('plotPlaceholder').innerText='Diagnostic plot not available for this candidate.';">
+                </div>
+                <section id="pixelImageCard" aria-live="polite" class="inner-section" style="display:none;">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+                    <span class="inner-title">TESS camera cutout</span>
+                    <a id="pixelImageDownload" class="text-link" href="#" download style="display:none;">Download pixel image</a>
+                  </div>
+                  <p id="pixelImageMessage" class="helper-text">Looking for matching TESS pixel data…</p>
+                  <img id="pixelImagePreview" src="" alt="Median TESS image cutout showing pixel brightness around the target star." style="display:none; width:min(100%, 680px); height:auto; border-radius:6px; background:#fff;">
+                </section>
+              </div>
+            </details>
+          </section>
         </div>
-      </section>
+      </main>
     </div>
-  </main>
+  </div>
+
+  <div id="advancedModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="advancedModalTitle" hidden>
+    <div class="modal-dialog" role="document">
+      <div class="modal-header">
+        <h2 id="advancedModalTitle">Advanced options</h2>
+        <button type="button" class="modal-close-btn" id="advancedCloseBtn" aria-label="Close advanced options" onclick="closeAdvancedModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="modalTopGrid" class="modal-top-grid">
+          <section id="candidateDataSourceGroup" class="modal-group" aria-label="Candidate data source">
+            <h3 class="modal-group-title">Candidate data source</h3>
+            <label class="check-card">
+              <input type="checkbox" id="retrieveMastCheck">
+              <span>
+                <span class="check-card-title">Allow a NASA MAST download</span>
+                <span class="check-card-desc">Fetch a TESS SPOC light curve if the candidate is missing from local data.</span>
+              </span>
+            </label>
+            <details class="inline-disclosure" id="localPathDisclosure">
+              <summary>Use a FITS path on the server</summary>
+              <div class="form-group">
+                <label class="field-label" for="fitsPathInput">Local FITS file path</label>
+                <input type="text" id="fitsPathInput" value="" placeholder="Path on this computer">
+              </div>
+            </details>
+          </section>
+
+          <section class="modal-group" aria-label="ExoMiner++ comparison">
+            <h3 class="modal-group-title">ExoMiner++ comparison</h3>
+            <label class="check-card">
+              <input type="checkbox" id="dockerBaselineCheck">
+              <span>
+                <span class="check-card-title">Run ExoMiner++ in Docker</span>
+                <span class="check-card-desc">The NASA catalog is the default. A live run takes longer and requires Docker.</span>
+              </span>
+            </label>
+          </section>
+        </div>
+
+        <section class="modal-group" aria-label="Known transit measurements">
+          <h3 class="modal-group-title">Known transit measurements</h3>
+          <p class="helper-text">Leave blank to let ASTROVET search the light curve.</p>
+          <div class="measurement-grid">
+            <div class="form-group">
+              <label class="field-label" for="period">Period <span>(days)</span></label>
+              <input type="number" step="0.00001" id="period" placeholder="Auto">
+            </div>
+            <div class="form-group">
+              <label class="field-label" for="epoch">Epoch <span>(BTJD)</span></label>
+              <input type="number" step="0.0001" id="epoch" placeholder="Auto">
+            </div>
+            <div class="form-group">
+              <label class="field-label" for="duration">Duration <span>(hours)</span></label>
+              <input type="number" step="0.001" id="duration" placeholder="Auto">
+            </div>
+            <div class="form-group">
+              <label class="field-label" for="depth">Depth <span>(ppm)</span></label>
+              <input type="number" step="any" id="depth" placeholder="Auto">
+            </div>
+          </div>
+        </section>
+
+        <div id="modalValidationError" class="error-alert" role="alert" aria-live="polite" style="display:none;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" id="advancedResetBtn" onclick="resetAdvancedOptions()">Reset to defaults</button>
+        <button type="button" class="btn-primary modal-done-btn" id="advancedDoneBtn" onclick="confirmAdvancedOptions()">Done</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     let selectedFile = null;
-    let isAnalyzing = false;
+    let lastFocusedBeforeModal = null;
 
-    const byId = id => document.getElementById(id);
-    const dropZone = byId('dropZone');
-    const fileInput = byId('fitsFileInput');
 
-    byId('chooseFileBtn').addEventListener('click', () => fileInput.click());
-    byId('removeFileBtn').addEventListener('click', () => {
-      selectedFile = null;
-      fileInput.value = '';
-      renderFileSelection();
-      byId('chooseFileBtn').focus();
-    });
-    fileInput.addEventListener('change', () => handleFileSelected(fileInput.files));
-    byId('vetBtn').addEventListener('click', runPipelineAction);
-    byId('candidateIdInput').addEventListener('keydown', event => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        runPipelineAction();
+    const reviewLayout = document.getElementById('reviewLayout');
+    const inputCard = document.getElementById('inputCard');
+    const newReviewBtn = document.getElementById('newReviewBtn');
+    const resultTabs = Array.from(document.querySelectorAll('.result-tab'));
+
+    function showResultTab(activeTab) {
+      for (const tab of resultTabs) {
+        const active = tab === activeTab;
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
       }
-    });
+    }
 
-    for (const name of ['dragenter', 'dragover', 'dragleave', 'drop']) {
-      dropZone.addEventListener(name, event => {
+    for (const [index, tab] of resultTabs.entries()) {
+      tab.addEventListener('click', () => showResultTab(tab));
+      tab.addEventListener('keydown', event => {
+        const last = resultTabs.length - 1;
+        let next;
+        switch (event.key) {
+          case 'ArrowLeft': next = index === 0 ? last : index - 1; break;
+          case 'ArrowRight': next = index === last ? 0 : index + 1; break;
+          case 'Home': next = 0; break;
+          case 'End': next = last; break;
+          default: return;
+        }
         event.preventDefault();
-        dropZone.classList.toggle('dragover', !isAnalyzing && (name === 'dragenter' || name === 'dragover'));
-        if (name === 'drop') handleFileSelected(event.dataTransfer.files);
+        showResultTab(resultTabs[next]);
+        resultTabs[next].focus();
       });
     }
 
-    byId('lightcurveVisual').addEventListener('error', () => {
-      byId('lightcurveVisual').hidden = true;
-      byId('lightcurveDownload').hidden = true;
-      byId('lightcurveError').hidden = false;
+    function toggleResultInput(show) {
+      inputCard.hidden = !show;
+      newReviewBtn.textContent = show ? 'Hide input' : 'Change input';
+      newReviewBtn.setAttribute('aria-expanded', String(show));
+    }
+
+    newReviewBtn.addEventListener('click', () => {
+      const show = inputCard.hidden;
+      toggleResultInput(show);
+      if (show) document.getElementById('candidateIdInput').focus();
     });
 
-    const measurementFields = ['period', 'epoch', 'duration', 'depth'];
-    const sourcePath = byId('fitsPathInput');
-    const mastOption = byId('retrieveMastCheck');
-    const dockerOption = byId('dockerBaselineCheck');
-    const advancedOptions = byId('advancedOptions');
+    const advancedModal = document.getElementById('advancedModal');
+    const advancedBtn = document.getElementById('advancedOptionsBtn');
 
-    function refreshAdvancedOptions() {
-      const hasSourcePath = Boolean(sourcePath.value.trim());
-      byId('lookupSourceOptions').hidden = Boolean(selectedFile);
-      mastOption.disabled = isAnalyzing || hasSourcePath;
-      byId('mastHelp').textContent = hasSourcePath
-        ? 'Clear the server file path to allow downloads.'
-        : 'Fetch a TESS SPOC light curve if the candidate is missing from local data.';
-
-      const measurementsSet = measurementFields.filter(key => {
-        const field = byId(key);
-        return field.value !== '' || field.validity.badInput;
-      }).length;
-      const sourceSet = !selectedFile && (hasSourcePath || mastOption.checked);
-      const count = measurementsSet + Number(dockerOption.checked) + Number(sourceSet);
-      const status = byId('advancedStatus');
-      status.textContent = count ? count + (count === 1 ? ' setting' : ' settings') : 'Optional';
-      status.classList.toggle('has-settings', count > 0);
-      const anyStored = measurementsSet || dockerOption.checked || mastOption.checked || hasSourcePath;
-      byId('resetAdvancedBtn').disabled = isAnalyzing || !anyStored;
+    function syncCandidateLookupVisibility() {
+      const group = document.getElementById('candidateDataSourceGroup');
+      const topGrid = document.getElementById('modalTopGrid');
+      if (selectedFile) {
+        group.style.display = 'none';
+        topGrid.classList.add('single-col');
+      } else {
+        group.style.display = 'flex';
+        topGrid.classList.remove('single-col');
+      }
     }
 
-    function clearAdvancedError() {
-      byId('advancedError').hidden = true;
-      for (const key of measurementFields) byId(key).removeAttribute('aria-invalid');
-    }
-
-    function validateTransitMeasurements() {
-      const labels = { period: 'Period', epoch: 'Epoch', duration: 'Duration', depth: 'Depth' };
-      clearAdvancedError();
-      for (const key of measurementFields) {
-        const field = byId(key);
-        const message = field.validity.badInput || (field.value !== '' && !Number.isFinite(field.valueAsNumber))
-          ? labels[key] + ' must be a number.'
-          : (key !== 'epoch' && field.value !== '' && field.valueAsNumber <= 0
-            ? labels[key] + ' must be greater than zero.' : '');
-        if (message) {
-          advancedOptions.open = true;
-          byId('advancedError').textContent = message;
-          byId('advancedError').hidden = false;
-          field.setAttribute('aria-invalid', 'true');
-          field.focus();
+    function validateAdvancedFields() {
+      const modalErr = document.getElementById('modalValidationError');
+      modalErr.style.display = 'none';
+      const checks = [
+        { id: 'period', label: 'Period (days)', positive: true },
+        { id: 'epoch', label: 'Transit epoch (BTJD)', positive: false },
+        { id: 'duration', label: 'Duration (hours)', positive: true },
+        { id: 'depth', label: 'Depth (ppm)', positive: true },
+      ];
+      for (const c of checks) {
+        const raw = document.getElementById(c.id).value.trim();
+        if (!raw) continue;
+        const val = Number(raw);
+        if (!Number.isFinite(val) || (c.positive && val <= 0)) {
+          modalErr.innerText = `${c.label} must be a ${c.positive ? 'positive ' : ''}finite number.`;
+          modalErr.style.display = 'block';
+          document.getElementById(c.id).focus();
           return false;
         }
       }
       return true;
     }
 
-    advancedOptions.addEventListener('input', () => {
-      clearAdvancedError();
-      refreshAdvancedOptions();
-    });
-    byId('resetAdvancedBtn').addEventListener('click', () => {
-      sourcePath.value = '';
-      mastOption.checked = false;
-      dockerOption.checked = false;
-      for (const key of measurementFields) byId(key).value = '';
-      byId('serverPathOptions').open = false;
-      clearAdvancedError();
-      refreshAdvancedOptions();
-      byId('advancedSummary').focus();
-    });
-    refreshAdvancedOptions();
-
-    function showError(message) {
-      const alert = byId('errorAlert');
-      alert.textContent = message;
-      alert.hidden = false;
+    function updateAdvancedTriggerSummary() {
+      const meta = document.getElementById('advancedTriggerMeta');
+      const active = [
+        !selectedFile && document.getElementById('fitsPathInput').value.trim(),
+        !selectedFile && document.getElementById('retrieveMastCheck').checked,
+        document.getElementById('dockerBaselineCheck').checked,
+        document.getElementById('period').value.trim(),
+        document.getElementById('epoch').value.trim(),
+        document.getElementById('duration').value.trim(),
+        document.getElementById('depth').value.trim(),
+      ].filter(Boolean).length;
+      meta.innerText = active > 0 ? `${active} set` : 'Optional';
+      meta.style.color = active > 0 ? 'var(--accent-teal)' : 'var(--text-muted)';
     }
 
-    function renderFileSelection() {
-      const hasFile = Boolean(selectedFile);
-      byId('uploadPrompt').hidden = hasFile;
-      byId('uploadSelected').hidden = !hasFile;
-      byId('removeFileBtn').hidden = !hasFile;
-      byId('lookupDivider').hidden = hasFile;
-      byId('chooseFileBtn').textContent = hasFile ? 'Change file' : 'Choose file';
-      dropZone.classList.toggle('has-file', hasFile);
-      refreshAdvancedOptions();
-      if (hasFile) {
-        byId('fileName').textContent = selectedFile.name;
-        byId('fileSize').textContent = (selectedFile.size / (1024 * 1024)).toFixed(2) + ' MB · Ready to analyze';
+    function openAdvancedModal() {
+      lastFocusedBeforeModal = document.activeElement;
+      syncCandidateLookupVisibility();
+      document.getElementById('modalValidationError').style.display = 'none';
+      advancedModal.hidden = false;
+      document.body.classList.add('modal-open');
+      advancedBtn.setAttribute('aria-expanded', 'true');
+      const firstFocusable = advancedModal.querySelector('input:not([style*="display: none"]), button');
+      if (firstFocusable) firstFocusable.focus();
+    }
+
+    function closeAdvancedModal(restoreFocus = true) {
+      advancedModal.hidden = true;
+      document.body.classList.remove('modal-open');
+      advancedBtn.setAttribute('aria-expanded', 'false');
+      updateAdvancedTriggerSummary();
+      if (restoreFocus) {
+        advancedBtn.focus();
       }
     }
+
+    function confirmAdvancedOptions() {
+      if (!validateAdvancedFields()) return;
+      closeAdvancedModal(true);
+    }
+
+    function resetAdvancedOptions() {
+      document.getElementById('fitsPathInput').value = '';
+      document.getElementById('retrieveMastCheck').checked = false;
+      document.getElementById('dockerBaselineCheck').checked = false;
+      document.getElementById('period').value = '';
+      document.getElementById('epoch').value = '';
+      document.getElementById('duration').value = '';
+      document.getElementById('depth').value = '';
+      document.getElementById('modalValidationError').style.display = 'none';
+      updateAdvancedTriggerSummary();
+    }
+
+    advancedModal.addEventListener('click', (e) => {
+      if (e.target === advancedModal) closeAdvancedModal(true);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (advancedModal.hidden) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeAdvancedModal(true);
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusables = Array.from(advancedModal.querySelectorAll('button, input, [tabindex]:not([tabindex="-1"])'))
+          .filter(el => !el.disabled && el.offsetParent !== null);
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    });
+
+    const dropZone = document.getElementById('dropZone');
+    dropZone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        document.getElementById('fitsFileInput').click();
+      }
+    });
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dropZone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+      }, false);
+    });
+    ['dragleave', 'drop'].forEach(eventName => {
+      dropZone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+      }, false);
+    });
+    dropZone.addEventListener('drop', (e) => {
+      const files = e.dataTransfer.files;
+      if (files.length > 0) handleFileSelected(files);
+    });
 
     function handleFileSelected(files) {
-      if (isAnalyzing || !files?.length) return;
-      const file = files[0];
-      if (!/\.fits(?:\.gz)?$/i.test(file.name) || !file.size || file.size >= 50 * 1024 * 1024) {
-        fileInput.value = '';
-        selectedFile = null;
-        renderFileSelection();
-        showError('Choose a non-empty TESS light curve in .fits or .fits.gz format under 50 MB.');
-        return;
-      }
-      byId('errorAlert').hidden = true;
-      selectedFile = file;
-      renderFileSelection();
+      if (!files || files.length === 0) return;
+      selectedFile = files[0];
+      const promptEl = document.getElementById('uploadPrompt');
+      const selEl = document.getElementById('uploadSelected');
+      promptEl.style.display = 'none';
+      selEl.style.display = 'block';
+      selEl.innerText = `Selected: ${selectedFile.name} (${(selectedFile.size / (1024*1024)).toFixed(2)} MB) — click to replace`;
+      document.getElementById('errorAlert').style.display = 'none';
+      syncCandidateLookupVisibility();
+      updateAdvancedTriggerSummary();
     }
 
-    async function runPipelineAction() {
-      if (isAnalyzing) return;
-      byId('errorAlert').hidden = true;
-      if (!selectedFile && !byId('candidateIdInput').value.trim()) {
-        showError('Choose a TESS FITS file or enter a candidate ID.');
-        return;
-      }
-      if (!validateTransitMeasurements()) return;
-      isAnalyzing = true;
-      const controls = document.querySelectorAll('.input-card input:not(:disabled), .input-card button:not(:disabled)');
-      controls.forEach(control => { control.disabled = true; });
-      byId('vetButtonLabel').textContent = 'Analyzing…';
-      byId('reviewResult').hidden = true;
-      byId('emptyResult').hidden = true;
-      byId('loadingResult').hidden = false;
-      const badge = byId('triageBadge');
-      badge.className = 'triage-badge badge-running';
-      badge.textContent = 'In progress';
+    function showErrorNearInput(title, recoveryText) {
+      const errBox = document.getElementById('errorAlert');
+      errBox.innerHTML = '';
+      const strong = document.createElement('strong');
+      strong.innerText = title;
+      const span = document.createElement('span');
+      span.innerText = recoveryText;
+      errBox.appendChild(strong);
+      errBox.appendChild(span);
+      errBox.style.display = 'block';
+    }
 
-      try {
-        if (selectedFile) await uploadAndVetFile();
-        else await runVettingQuery();
-      } finally {
-        isAnalyzing = false;
-        controls.forEach(control => { control.disabled = false; });
-        refreshAdvancedOptions();
-        byId('vetButtonLabel').textContent = 'Analyze light curve';
-        byId('loadingResult').hidden = true;
-        if (byId('reviewResult').hidden) {
-          document.querySelector('.workspace').classList.remove('has-result');
-          badge.className = 'triage-badge badge-review';
-          badge.textContent = 'Analysis incomplete';
-          byId('emptyResultTitle').textContent = 'No result for this run';
-          byId('emptyResultCopy').textContent = 'Check the message beside the input, then try again.';
-          byId('emptyResult').hidden = false;
-        } else if (matchMedia('(max-width: 740px)').matches) {
-          byId('resultsCard').scrollIntoView({ block: 'start' });
+    function setLoadingState(isLoading) {
+      const btn = document.getElementById('vetBtn');
+      const emptyEl = document.getElementById('emptyState');
+      const progEl = document.getElementById('analysisProgress');
+      const resEl = document.getElementById('resultsContent');
+      btn.disabled = isLoading;
+      btn.innerHTML = isLoading ? '<span>Analyzing light curve&hellip;</span>' : '<span>Analyze light curve &rarr;</span>';
+      if (isLoading) {
+        emptyEl.style.display = 'none';
+        resEl.hidden = true;
+        progEl.style.display = 'flex';
+      } else {
+        progEl.style.display = 'none';
+        if (reviewLayout.classList.contains('has-result')) {
+          resEl.hidden = false;
+        } else {
+          emptyEl.style.display = 'flex';
         }
       }
     }
 
+    async function runPipelineAction() {
+      if (!validateAdvancedFields()) {
+        openAdvancedModal();
+        return;
+      }
+      if (selectedFile) {
+        await uploadAndVetFile();
+      } else {
+        await runVettingQuery();
+      }
+    }
+
     async function uploadAndVetFile() {
+      document.getElementById('errorAlert').style.display = 'none';
+      setLoadingState(true);
+
       const formData = new FormData();
       formData.append('file', selectedFile);
 
       const candidateId = document.getElementById('candidateIdInput').value.trim();
       if (candidateId) formData.append('candidate_id', candidateId);
-
       const period = document.getElementById('period').value.trim();
       if (period) formData.append('period', period);
       const epoch = document.getElementById('epoch').value.trim();
@@ -1054,28 +2029,32 @@
       formData.append('baseline_mode', document.getElementById('dockerBaselineCheck').checked ? 'container' : 'catalog');
 
       try {
-        const resp = await fetch('/api/upload_and_vet', {
-          method: 'POST',
-          body: formData,
-        });
+        const resp = await fetch('/api/upload_and_vet', { method: 'POST', body: formData });
         const data = await resp.json().catch(() => null);
-
         if (!resp.ok) {
           const msg = data && data.error ? data.error : `HTTP ${resp.status} ${resp.statusText}`;
-          showError(`We could not analyze this file: ${msg}`);
+          showErrorNearInput('Could not analyze this file', `${msg} Check that it is a valid TESS .fits or .fits.gz file under 50 MB, or try a Candidate ID.`);
           return;
         }
-
         renderVettingResults(data);
       } catch (err) {
-        showError(`The upload did not finish. Check your connection and try again. (${err.message})`);
+        showErrorNearInput('Upload did not complete', `Check your local server connection and try again. (${err.message})`);
+      } finally {
+        setLoadingState(false);
       }
     }
 
     async function runVettingQuery() {
-      const candidateId = byId('candidateIdInput').value.trim();
+      document.getElementById('errorAlert').style.display = 'none';
+      const candidateId = document.getElementById('candidateIdInput').value.trim();
+      if (!candidateId) {
+        showErrorNearInput('No file or Candidate ID provided', 'Choose a TESS .fits / .fits.gz file above, or enter a Candidate ID such as 390651552-1-S23.');
+        return;
+      }
+
+      setLoadingState(true);
       const fitsFile = document.getElementById('fitsPathInput').value.trim();
-      const retrieveMast = !fitsFile && mastOption.checked;
+      const retrieveMast = document.getElementById('retrieveMastCheck').checked;
       const period = document.getElementById('period').value.trim();
       const epoch = document.getElementById('epoch').value.trim();
       const duration = document.getElementById('duration').value.trim();
@@ -1095,114 +2074,101 @@
       try {
         const resp = await fetch(`/api/vet?${params.toString()}`);
         const data = await resp.json().catch(() => null);
-
         if (!resp.ok) {
           const msg = data && data.error ? data.error : `HTTP ${resp.status} ${resp.statusText}`;
-          showError(`We could not analyze this candidate: ${msg}`);
+          showErrorNearInput('Candidate lookup failed', `${msg} Verify the Candidate ID format, upload a FITS file directly, or enable MAST download in Advanced options.`);
           return;
         }
-
         renderVettingResults(data);
       } catch (err) {
-        showError(`The request did not finish. Check your connection and try again. (${err.message})`);
+        showErrorNearInput('Request did not complete', `Check your local server connection and try again. (${err.message})`);
+      } finally {
+        setLoadingState(false);
       }
     }
 
     function renderVettingResults(data) {
-      const statusBanner = byId('statusBanner');
-      const sourceFileName = (data.fits_file_used || 'TESS light curve').split(/[\\/]/).pop();
-      statusBanner.classList.toggle('is-synthetic', Boolean(data.is_synthetic));
-      statusBanner.textContent = data.is_synthetic
-        ? 'Demonstration data. This result does not describe a real observation.'
-        : 'Observed TESS file: ' + sourceFileName;
-      byId('resultIdentity').textContent = data.candidate_id ? 'Candidate ' + data.candidate_id : 'TESS candidate';
-      const reportLink = byId('fullReportLink');
-      reportLink.hidden = !data.report_url;
-      if (data.report_url) reportLink.href = data.report_url;
-      else reportLink.removeAttribute('href');
+      document.getElementById('emptyState').style.display = 'none';
+      document.getElementById('resultCandidateId').innerText = data.candidate_id || 'Unknown candidate';
 
-      // Render upload audit if available
+      const statusBanner = document.getElementById('statusBanner');
+      const sourceFileName = (data.fits_file_used || 'TESS light curve').split(/[\\/]/).pop();
+      if (data.is_synthetic) {
+        statusBanner.className = 'status-banner synthetic';
+        statusBanner.textContent = 'This is demonstration data, not a real TESS observation.';
+      } else {
+        statusBanner.className = 'status-banner';
+        statusBanner.textContent = `Analyzed real TESS data: ${sourceFileName}`;
+      }
+      statusBanner.style.display = 'block';
+
+      const reportLink = document.getElementById('fullReportLink');
+      reportLink.href = data.report_url || '#';
+      reportLink.style.display = data.report_url ? 'inline' : 'none';
+
       const auditPanel = document.getElementById('uploadAuditPanel');
+      auditPanel.hidden = !data.upload_audit;
       if (data.upload_audit) {
-        auditPanel.style.display = 'block';
         const aud = data.upload_audit;
         document.getElementById('auditSha256').innerText = aud.sha256;
-        document.getElementById('auditFileSize').innerText = `${(aud.file_size_bytes / (1024 * 1024)).toFixed(2)} MB`;
+        document.getElementById('auditFileSize').innerText = `${(aud.file_size_bytes / (1024*1024)).toFixed(2)} MB`;
         const pill = document.getElementById('auditPipelinePill');
         const origin = aud.pipeline_origin || 'TESS_GENERIC';
         pill.innerText = origin === 'TESS_QLP' ? 'TESS QLP' : (origin === 'TESS_SPOC' ? 'TESS SPOC' : 'TESS file');
         pill.className = origin === 'TESS_QLP' ? 'pill pill-qlp' : (origin === 'TESS_SPOC' ? 'pill pill-spoc' : 'pill');
 
         const meta = aud.metadata || {};
-        document.getElementById('auditTargetSector').innerText = `Star ${meta.tic_id || 'not listed'} · observing sector ${meta.sector || 'not listed'}`;
+        document.getElementById('auditTargetSector').innerText = `Star ${meta.tic_id || 'not listed'} · sector ${meta.sector || 'not listed'}`;
         const cAudit = aud.cadence_audit || {};
-        document.getElementById('auditCadenceRetention').innerText = `${cAudit.usable_cadences || 0} of ${cAudit.raw_total_cadences || 0} measurements kept (${cAudit.retention_percentage || 0}%)`;
-        document.getElementById('auditSegmentsCount').innerText = `${aud.segments ? aud.segments.length : 0} stretches of observations`;
+        document.getElementById('auditCadenceRetention').innerText = `${cAudit.usable_cadences || 0} of ${cAudit.raw_total_cadences || 0} kept (${cAudit.retention_percentage || 0}%)`;
+        document.getElementById('auditSegmentsCount').innerText = `${aud.segments ? aud.segments.length : 0} stretches`;
 
         const warnEl = document.getElementById('auditWarnings');
         if (aud.warnings && aud.warnings.length > 0) {
           const explainWarning = warning => {
             const text = String(warning).toLowerCase();
-            if (text.includes('high cadence rejection')) return 'Many brightness readings were removed because they were flagged as unreliable.';
-            if (text.includes('ticid')) return 'The file did not identify the TESS star. Check the candidate ID.';
+            if (text.includes('high cadence rejection')) return 'Many brightness readings were removed as unreliable.';
+            if (text.includes('ticid')) return 'The file did not identify the TESS star.';
             if (text.includes('sector')) return 'The file did not list an observing sector.';
-            if (text.includes('qlp')) return 'This is QLP data; some quality checks used for SPOC files do not apply.';
+            if (text.includes('qlp')) return 'QLP data; some SPOC quality checks do not apply.';
             return String(warning).replace(/_/g, ' ');
           };
-          warnEl.textContent = 'Things to review: ' + aud.warnings.map(explainWarning).join(' ');
+          warnEl.innerHTML = `<strong>Warnings:</strong> ${aud.warnings.map(explainWarning).join(' ')}`;
         } else {
-          warnEl.textContent = '';
+          warnEl.innerHTML = '';
         }
-      } else {
-        auditPanel.style.display = 'none';
       }
 
-      document.getElementById('valBaselineScore').innerText = Number.isFinite(data.baseline_score) ? `${(data.baseline_score * 100).toFixed(1)} / 100` : 'Not available';
+      document.getElementById('valBaselineScore').innerText = data.baseline_score !== null ? `${(data.baseline_score * 100).toFixed(1)} / 100` : 'Not available';
       const bMode = data.baseline_execution_mode;
       let modeText = 'No NASA comparison available';
-      if (Number.isFinite(data.baseline_score)) {
-        if (bMode === 'CATALOG') {
-          modeText = 'NASA catalog reference';
-        } else if (bMode === 'CONTAINER_PROCESS') {
-          modeText = 'Live Docker container';
-        } else if (bMode === 'SYNTHETIC_FIXTURE') {
-          modeText = 'Synthetic test fixture';
-        } else {
-          modeText = 'NASA comparison available';
-        }
+      if (data.baseline_score !== null) {
+        if (bMode === 'CATALOG') modeText = 'NASA catalog reference';
+        else if (bMode === 'CONTAINER_PROCESS') modeText = 'Live Docker container';
+        else if (bMode === 'SYNTHETIC_FIXTURE') modeText = 'Synthetic test fixture';
+        else modeText = 'NASA comparison available';
       }
       document.getElementById('valBaselineMode').innerText = modeText;
 
       let noteText = '';
-      if (Number.isFinite(data.baseline_score)) {
+      if (data.baseline_score !== null) {
         let scoreMeaning = '';
-        if (data.baseline_score < 0.1) {
-          scoreMeaning = 'A near-zero score means ExoMiner++ gives the planet candidate class little support.';
-        } else if (data.baseline_score >= 0.5) {
-          scoreMeaning = 'A higher score means the signal more closely resembles ExoMiner++ planet candidates.';
-        } else {
-          scoreMeaning = 'Moderate score indicates an uncertain or marginal candidate match.';
-        }
-
-        if (bMode === 'CATALOG') {
-          noteText = `Matched from published NASA ExoMiner++ catalog (SPOC S1–S67). ${scoreMeaning}`;
-        } else if (bMode === 'CONTAINER_PROCESS') {
-          noteText = `Live Docker container inference executed. ${scoreMeaning}`;
-        } else {
-          noteText = `Score from NASA ExoMiner. ${scoreMeaning}`;
-        }
+        if (data.baseline_score < 0.1) scoreMeaning = 'Near-zero indicates NASA classified this signal as an astrophysical false positive.';
+        else if (data.baseline_score >= 0.5) scoreMeaning = 'High score indicates a strong match to NASA’s planet candidate class.';
+        else scoreMeaning = 'Moderate score indicates an uncertain or marginal candidate match.';
+        if (bMode === 'CATALOG') noteText = `Matched from NASA ExoMiner++ catalog (SPOC S1–S67). ${scoreMeaning}`;
+        else if (bMode === 'CONTAINER_PROCESS') noteText = `Live Docker container inference executed. ${scoreMeaning}`;
+        else noteText = `Score from NASA ExoMiner. ${scoreMeaning}`;
       } else {
         noteText = data.baseline_message || 'A reference score was not available for this target.';
       }
       document.getElementById('noteBaseline').innerText = noteText;
 
-      document.getElementById('valAstrovetScore').innerText = Number.isFinite(data.astrovet_raw_score) ? `${(data.astrovet_raw_score * 100).toFixed(1)} / 100` : 'Not available';
-      const scoreMode = data.score_type === 'fitted_fusion_score' ? 'Trained research model' : 'Rule-based estimate';
-      byId('valAstrovetMode').textContent = scoreMode;
-      byId('overviewScoreMode').textContent = scoreMode;
+      document.getElementById('valAstrovetScore').innerText = data.astrovet_raw_score !== null ? `${(data.astrovet_raw_score * 100).toFixed(1)} / 100` : 'Not available';
+      document.getElementById('valAstrovetMode').innerText = data.score_type === 'fitted_fusion_score' ? 'Trained research model' : 'Rule-based estimate';
       document.getElementById('noteAstrovet').innerText = data.score_type === 'fitted_fusion_score' ? 'Higher values rank as more planet-like for review; this is not a probability.' : 'This estimate uses available checks and is not a probability.';
 
-      document.getElementById('valCalibratedProb').innerText = Number.isFinite(data.calibrated_planet_like_probability) ? `${(data.calibrated_planet_like_probability * 100).toFixed(1)}%` : 'Not available';
+      document.getElementById('valCalibratedProb').innerText = data.calibrated_planet_like_probability !== null ? `${(data.calibrated_planet_like_probability * 100).toFixed(1)}%` : 'Not available';
       document.getElementById('valCalibratedMode').innerText = data.is_calibrated ? 'Selected research sample' : 'No comparison sample';
       const calibrationScope = data.calibration_provenance || '';
       document.getElementById('noteCalibrated').innerText = !data.is_calibrated
@@ -1221,31 +2187,16 @@
 
       document.getElementById('sslStatus').innerText = data.ssl_representation_available ? 'Used' : 'Not available';
       const scoreExplanation = data.score_explanation || {};
-      const featureLabels = {
-        log10_period: 'time between repeating dips',
-        log10_duration: 'length of the dip',
-        transit_depth: 'depth of the dip',
-        physics_depth_1kppm: 'depth of the dip',
-        physics_duration_h: 'length of the dip',
-        transit_snr: 'strength of the dip',
-        physics_snr: 'strength of the dip',
-        physics_reduced_chi2: 'fit to the expected dip shape',
-        odd_even_consistent: 'similarity of alternating dips',
-        odd_even_significance: 'strength of the difference between alternating dips',
-        odd_even_inconsistency: 'difference between alternating dips',
-        odd_even_available: 'availability of alternating-dip measurements',
-        period_agreement: 'agreement between the two searches',
-        secondary_available: 'availability of measurements between transits',
-        secondary_depth_ratio: 'depth of the possible second dip',
-        secondary_detected: 'presence of a possible second dip',
-        secondary_eclipse: 'possible second dip',
-        plausibility_passed: 'transit plausibility checks',
-      };
-      const featureName = name => {
-        const key = String(name || 'other measurement').toLowerCase();
-        if (key.startsWith('ssl_emb_')) return 'learned brightness pattern (feature ' + key.slice(8) + ')';
-        return featureLabels[key] || key.replaceAll('_', ' ');
-      };
+      const featureName = name => String(name || 'Other measurement')
+        .replace(/log10_period/gi, 'time between repeating dips')
+        .replace(/log10_duration/gi, 'length of a dip')
+        .replace(/transit_depth/gi, 'depth of a dip')
+        .replace(/ssl_/gi, 'brightness-pattern ')
+        .replace(/transit_snr/gi, 'transit signal strength')
+        .replace(/period_agreement/gi, 'agreement between the two searches')
+        .replace(/odd_even/gi, 'difference between alternating dips')
+        .replace(/secondary_eclipse/gi, 'additional dip between transits')
+        .replace(/_/g, ' ');
       const explanationLines = [];
       if (scoreExplanation.top_contributions && scoreExplanation.top_contributions.length) {
         explanationLines.push('Measurements that most influenced the score:');
@@ -1259,7 +2210,6 @@
       } else {
         explanationLines.push('A detailed explanation was not available for this result.');
       }
-      if (scoreExplanation.note && !scoreExplanation.top_contributions) explanationLines.push('These are clues used by the model, not proof of what caused the signal.');
       document.getElementById('scoreExplanation').innerText = explanationLines.join('\n');
 
       const groqStatus = document.getElementById('groqExplanationStatus');
@@ -1286,18 +2236,18 @@
       const summaryHeading = document.getElementById('summaryHeading');
       const triageExplanation = document.getElementById('triageExplanation');
       if (decision === 'PLANET_LIKE') {
-        badge.innerText = 'Review suggested';
-        summaryHeading.innerText = 'Worth a closer look';
+        badge.innerText = 'Worth a closer look';
+        summaryHeading.innerText = 'A transit-like signal was found';
         triageExplanation.innerText = 'The measurements look promising enough for follow-up. This result does not confirm that the signal is a planet; a person should review the evidence.';
         badge.className = 'triage-badge badge-candidate';
       } else if (decision === 'FALSE_POSITIVE_LIKE') {
-        badge.innerText = 'Lower priority';
-        summaryHeading.innerText = 'Possible false alarm';
+        badge.innerText = 'Possible false alarm';
+        summaryHeading.innerText = 'The signal may have another explanation';
         triageExplanation.innerText = 'The checks found patterns that can be caused by binary stars or noise. This is an automated assessment, not a final decision.';
         badge.className = 'triage-badge badge-false-positive';
       } else {
-        badge.innerText = 'Uncertain';
-        summaryHeading.innerText = 'Needs human review';
+        badge.innerText = 'Needs human review';
+        summaryHeading.innerText = 'The automated checks are uncertain';
         triageExplanation.innerText = 'The checks may disagree, the data may be incomplete, or the model may be uncertain. Review the measurements and light-curve plot before drawing a conclusion.';
         badge.className = 'triage-badge badge-review';
       }
@@ -1307,13 +2257,13 @@
       const reviewEvidence = document.getElementById('plainReviewEvidence');
       if (decision === 'FALSE_POSITIVE_LIKE') {
         reviewHeading.innerText = 'Why ASTROVET gave a lower planet-like score';
-        reviewSummary.innerText = 'The available measurements look more like false-positive examples in the model’s labeled sample. This lowers the candidate’s priority for follow-up; it does not prove that there is no planet.';
+        reviewSummary.innerText = 'The available measurements look more like false-positive examples in the model’s labeled sample. This lowers priority; it does not prove there is no planet.';
       } else if (decision === 'PLANET_LIKE') {
         reviewHeading.innerText = 'Why ASTROVET marked this candidate for a closer look';
-        reviewSummary.innerText = 'The available measurements look more like planet-like examples in the model’s labeled sample. This is a reason to review the candidate, not a confirmation.';
+        reviewSummary.innerText = 'The available measurements look more like planet-like examples in the model’s labeled sample. This is a reason to review the candidate, not confirmation.';
       } else {
         reviewHeading.innerText = 'Why ASTROVET could not make a clear call';
-        reviewSummary.innerText = 'Some checks may be weak, may disagree, or may not have enough data. The specific clues from this file are listed below. An uncertain result does not mean the candidate is not a planet.';
+        reviewSummary.innerText = 'Some checks may be weak, may disagree, or may not have enough data. Specific clues from this file are listed below.';
       }
 
       const reviewLines = [];
@@ -1321,134 +2271,118 @@
       const audit = data.upload_audit || {};
       const cadenceAudit = audit.cadence_audit || {};
       if (cadenceAudit.raw_total_cadences) {
-        addReviewLine(`Data retained: ${cadenceAudit.usable_cadences || 0} of ${cadenceAudit.raw_total_cadences} brightness readings (${cadenceAudit.retention_percentage || 0}%). Removed or missing readings leave less information for the searches.`);
+        addReviewLine(`Data retained: ${cadenceAudit.usable_cadences || 0} of ${cadenceAudit.raw_total_cadences} brightness readings (${cadenceAudit.retention_percentage || 0}%).`);
       }
       const periodSearch = data.periodogram || {};
       const blsResult = periodSearch.bls || {};
       const tlsResult = periodSearch.tls || {};
       if (blsResult.is_available && tlsResult.is_available) {
         addReviewLine(periodSearch.period_agreement
-          ? 'The two repeating-dip searches found similar timing. This supports a repeating signal, but does not tell us what caused it.'
-          : 'The two repeating-dip searches chose different timing. That disagreement makes the pattern harder to interpret and calls for human review.');
+          ? 'The two repeating-dip searches found similar timing.'
+          : 'The two repeating-dip searches chose different timing, which calls for human review.');
       } else {
-        const unavailableSearches = [!blsResult.is_available ? 'one search for box-shaped dips' : '', !tlsResult.is_available ? 'one search for planet-shaped dips' : ''].filter(Boolean).join(' and ');
-        addReviewLine(`${unavailableSearches || 'A repeating-dip search'} could not provide a result. This can happen when there are too few clean readings or the search cannot run; it is not a negative planet finding.`);
+        addReviewLine('At least one repeating-dip search could not provide a result from the available data.');
       }
       const diagnostics = data.diagnostics || {};
-      if (diagnostics.odd_even_consistent === false) addReviewLine('Alternating dips have different depths. This can happen when two stars eclipse each other, so the pattern needs review.');
-      if (diagnostics.secondary_eclipse_detected === true) addReviewLine('Another dip was found between the main dips. That can be a clue for an eclipsing pair of stars, but it needs human review.');
-      if (diagnostics.odd_even_consistent === true) addReviewLine('Alternating dips have similar depths. That is compatible with a planet transit, but it does not confirm one.');
-      if (diagnostics.secondary_eclipse_detected === false) addReviewLine('No second dip was detected at the searched location. Not finding one does not rule out other explanations.');
+      if (diagnostics.odd_even_consistent === false) addReviewLine('Alternating dips have different depths (possible eclipsing binary clue).');
+      if (diagnostics.secondary_eclipse_detected === true) addReviewLine('Another dip was found between the main dips (needs human review).');
+      if (diagnostics.odd_even_consistent === true) addReviewLine('Alternating dips have similar depths.');
+      if (diagnostics.secondary_eclipse_detected === false) addReviewLine('No second dip was detected at the searched location.');
       if (scoreExplanation.top_contributions && scoreExplanation.top_contributions.length) {
-        scoreExplanation.top_contributions.filter(item => Number(item.logit_contribution) < 0).slice(0, 3).forEach(item => {
-          addReviewLine(`${featureName(item.feature)} lowered the model score compared with its learned examples.`);
+        scoreExplanation.top_contributions.filter(item => Number(item.logit_contribution) < 0).slice(0, 2).forEach(item => {
+          addReviewLine(`${featureName(item.feature)} lowered the model score compared with learned examples.`);
         });
       }
-      if ((data.baseline_score === null || data.baseline_score === undefined) && data.baseline_message) {
-        addReviewLine(`NASA comparison unavailable: ${data.baseline_message} A missing comparison is not evidence against a planet.`);
-      }
       if (!data.is_calibrated || data.calibrated_planet_like_probability === null) {
-        addReviewLine('The followed-up-target comparison score was not produced for this run. This means that comparison is unavailable, not that the candidate scored zero.');
+        addReviewLine('Follow-up comparison score was not produced for this run.');
       }
       if (data.predictive_uncertainty !== null && data.predictive_uncertainty !== undefined && data.predictive_uncertainty >= 0.3) {
-        addReviewLine('The model reports higher uncertainty for this result. Give more weight to the measurements and human review than to the score.');
+        addReviewLine('The model reports higher uncertainty for this result.');
       }
-      if (data.score_type !== 'fitted_fusion_score') {
-        addReviewLine('The trained planet-vetting model was not used. This result is a simpler rule-based estimate and should be treated with extra caution.');
-      }
-      if (!reviewLines.length) addReviewLine('No major warning was detected in the available checks. The result still needs human review because other stars and instrumental effects can imitate planet transits.');
       reviewEvidence.replaceChildren(...reviewLines.map(message => {
         const item = document.createElement('li');
         item.innerText = message;
         return item;
       }));
-      const quickClues = [];
-      if (diagnostics.secondary_eclipse_detected === true) quickClues.push('A second dip appeared between the main ones.');
-      if (diagnostics.odd_even_consistent === false) quickClues.push('Alternating dips have different depths.');
-      if (blsResult.is_available && tlsResult.is_available && !periodSearch.period_agreement) {
-        quickClues.push('The two searches found different timing.');
-      } else if (!blsResult.is_available || !tlsResult.is_available) {
-        quickClues.push('One or both repeating-dip searches could not complete.');
-      }
-      if (hasUncertainty && !lowerUncertainty) quickClues.push('The model reported higher uncertainty.');
-      if (!quickClues.length && periodSearch.period_agreement && blsResult.is_available && tlsResult.is_available) {
-        quickClues.push('Both searches found similar timing.');
-      }
-      const quickReview = byId('plainReviewQuick');
-      quickReview.textContent = quickClues.length
-        ? 'What stood out: ' + quickClues.slice(0, 2).join(' ')
-        : 'Open “Why this result?” to see which checks contributed.';
 
-      // Physics table
+      const quickClues = reviewLines.filter(message => /different timing|different depths|another dip|higher uncertainty|could not provide a result/i.test(message));
+      const quickMessage = quickClues.length
+        ? quickClues.slice(0, 2).join(' ')
+        : (decision === 'FALSE_POSITIVE_LIKE'
+          ? 'The model found a weaker match to planet-like examples in its training sample.'
+          : decision === 'PLANET_LIKE'
+            ? 'The checks support a closer look, though no single score confirms a planet.'
+            : 'Open Evidence for the checks behind this result.');
+      const quickReview = document.getElementById('plainReviewQuick');
+      quickReview.innerText = quickMessage;
+      quickReview.style.display = 'block';
+
       const diag = data.diagnostics || {};
       const pBody = document.getElementById('physicsTableBody');
       pBody.innerHTML = `
         <tr>
           <td>How deep is the dip?</td>
           <td class="font-mono">${diag.transit_depth_fitted_ppm !== null && diag.transit_depth_fitted_ppm !== undefined ? diag.transit_depth_fitted_ppm.toFixed(2) + ' ppm' : 'Not measured'}</td>
-          <td><span style="color:${diag.transit_depth_fitted_ppm !== null && diag.transit_depth_fitted_ppm !== undefined ? '#10b981' : '#94a3b8'};">${diag.transit_depth_fitted_ppm !== null && diag.transit_depth_fitted_ppm !== undefined ? 'Measured' : 'Not measured'}</span></td>
+          <td><span style="color:${diag.transit_depth_fitted_ppm !== null && diag.transit_depth_fitted_ppm !== undefined ? '#34d399' : '#94a3b8'};">${diag.transit_depth_fitted_ppm !== null && diag.transit_depth_fitted_ppm !== undefined ? 'Measured' : 'Not measured'}</span></td>
           <td>Estimated depth of the brightness drop.</td>
         </tr>
         <tr>
           <td>How long does the dip last?</td>
           <td class="font-mono">${diag.transit_duration_fitted_hours !== null && diag.transit_duration_fitted_hours !== undefined ? diag.transit_duration_fitted_hours.toFixed(3) + ' hours' : 'Not measured'}</td>
-          <td><span style="color:${diag.transit_duration_fitted_hours !== null && diag.transit_duration_fitted_hours !== undefined ? '#10b981' : '#94a3b8'};">${diag.transit_duration_fitted_hours !== null && diag.transit_duration_fitted_hours !== undefined ? 'Measured' : 'Not measured'}</span></td>
+          <td><span style="color:${diag.transit_duration_fitted_hours !== null && diag.transit_duration_fitted_hours !== undefined ? '#34d399' : '#94a3b8'};">${diag.transit_duration_fitted_hours !== null && diag.transit_duration_fitted_hours !== undefined ? 'Measured' : 'Not measured'}</span></td>
           <td>Estimated time the star stays dimmer.</td>
         </tr>
         <tr>
           <td>How well does the shape fit?</td>
           <td class="font-mono">${diag.fit_chi2_reduced !== null && diag.fit_chi2_reduced !== undefined ? diag.fit_chi2_reduced.toFixed(3) : 'Not measured'}</td>
-          <td><span style="color:${diag.fit_chi2_reduced !== null && diag.fit_chi2_reduced !== undefined ? '#10b981' : '#94a3b8'};">${diag.fit_chi2_reduced !== null && diag.fit_chi2_reduced !== undefined ? 'Measured' : 'Not measured'}</span></td>
-          <td>Shows how closely the measured dip matches a model shape; interpret with other checks.</td>
+          <td><span style="color:${diag.fit_chi2_reduced !== null && diag.fit_chi2_reduced !== undefined ? '#34d399' : '#94a3b8'};">${diag.fit_chi2_reduced !== null && diag.fit_chi2_reduced !== undefined ? 'Measured' : 'Not measured'}</span></td>
+          <td>Closeness to a model transit shape.</td>
         </tr>
         <tr>
           <td>Are alternating dips alike?</td>
-          <td class="font-mono">${diag.odd_even_depth_diff_ppm !== null && diag.odd_even_depth_diff_ppm !== undefined ? 'Difference: ' + diag.odd_even_depth_diff_ppm.toFixed(2) + ' ppm' : 'Not measured'}</td>
-          <td><span style="color:${diag.odd_even_consistent ? '#10b981' : (diag.odd_even_consistent === false ? '#ef4444' : '#94a3b8')};">${diag.odd_even_consistent === true ? 'Similar' : (diag.odd_even_consistent === false ? 'Different' : 'Not checked')}</span></td>
-          <td>Large differences between alternating dips can be a warning sign.</td>
+          <td class="font-mono">${diag.odd_even_depth_diff_ppm !== null && diag.odd_even_depth_diff_ppm !== undefined ? 'Diff: ' + diag.odd_even_depth_diff_ppm.toFixed(2) + ' ppm' : 'Not measured'}</td>
+          <td><span style="color:${diag.odd_even_consistent ? '#34d399' : (diag.odd_even_consistent === false ? '#f87171' : '#94a3b8')};">${diag.odd_even_consistent === true ? 'Similar' : (diag.odd_even_consistent === false ? 'Different' : 'Not checked')}</span></td>
+          <td>Large differences can indicate an eclipsing binary.</td>
         </tr>
         <tr>
           <td>Is there another dip between transits?</td>
-          <td class="font-mono">${diag.secondary_depth_ppm !== null && diag.secondary_depth_ppm !== undefined ? 'Dip depth: ' + diag.secondary_depth_ppm.toFixed(2) + ' ppm' : 'Not measured'}</td>
-          <td><span style="color:${diag.secondary_eclipse_detected ? '#ef4444' : (diag.secondary_eclipse_detected === false ? '#10b981' : '#94a3b8')};">${diag.secondary_eclipse_detected ? 'Found; may be a second star' : (diag.secondary_eclipse_detected === false ? 'Not found' : 'Not checked')}</span></td>
+          <td class="font-mono">${diag.secondary_depth_ppm !== null && diag.secondary_depth_ppm !== undefined ? 'Depth: ' + diag.secondary_depth_ppm.toFixed(2) + ' ppm' : 'Not measured'}</td>
+          <td><span style="color:${diag.secondary_eclipse_detected ? '#f87171' : (diag.secondary_eclipse_detected === false ? '#34d399' : '#94a3b8')};">${diag.secondary_eclipse_detected ? 'Found' : (diag.secondary_eclipse_detected === false ? 'Not found' : 'Not checked')}</span></td>
           <td>A second dip can occur with an eclipsing binary star.</td>
         </tr>
       `;
 
-      const plotImg = byId('diagnosticPlot');
-      const plotPlaceholder = byId('plotPlaceholder');
-      plotImg.style.display = data.plot_url ? 'block' : 'none';
-      plotPlaceholder.style.display = data.plot_url ? 'none' : 'block';
-      if (data.plot_url) plotImg.src = data.plot_url;
-      else {
+      if (data.plot_url) {
+        const plotImg = document.getElementById('diagnosticPlot');
+        const plotPlaceholder = document.getElementById('plotPlaceholder');
+        plotImg.src = `${data.plot_url}?t=${new Date().getTime()}`;
+        plotImg.style.display = 'block';
+        plotPlaceholder.style.display = 'none';
+      } else {
+        const plotImg = document.getElementById('diagnosticPlot');
+        const plotPlaceholder = document.getElementById('plotPlaceholder');
+        plotImg.style.display = 'none';
         plotImg.removeAttribute('src');
-        plotPlaceholder.textContent = 'No diagnostic plot was produced for this run.';
+        plotPlaceholder.style.display = 'block';
+        plotPlaceholder.textContent = 'Diagnostic plot not available for this candidate.';
       }
 
-      const chart = byId('lightcurveVisualCard');
-      const chartImage = byId('lightcurveVisual');
-      const chartLink = byId('lightcurveDownload');
-      chart.hidden = !data.lightcurve_plot_url;
+      const lightcurveCard = document.getElementById('lightcurveVisualCard');
+      lightcurveCard.hidden = !data.lightcurve_plot_url;
       if (data.lightcurve_plot_url) {
-        chartImage.hidden = false;
-        chartLink.hidden = false;
-        byId('lightcurveError').hidden = true;
-        chartLink.href = data.lightcurve_plot_url;
-        chartImage.src = data.lightcurve_plot_url;
-      } else {
-        chartImage.removeAttribute('src');
-        chartLink.removeAttribute('href');
+        const lightcurveImage = document.getElementById('lightcurveVisual');
+        lightcurveImage.src = `${data.lightcurve_plot_url}?t=${new Date().getTime()}`;
+        document.getElementById('lightcurveDownload').href = data.lightcurve_plot_url;
       }
 
       const pixelImageCard = document.getElementById('pixelImageCard');
       const pixelImageMessage = document.getElementById('pixelImageMessage');
       const pixelImage = document.getElementById('pixelImagePreview');
       const pixelDownload = document.getElementById('pixelImageDownload');
-      pixelImageCard.style.display = 'block';
+      pixelImageCard.style.display = 'flex';
       pixelImageMessage.innerText = data.pixel_image_message || 'No matching TESS pixel image is available for this target and sector.';
       if (data.pixel_image_url) {
-        const pixelImageUrl = `${data.pixel_image_url}?t=${new Date().getTime()}`;
-        pixelImage.src = pixelImageUrl;
+        pixelImage.src = `${data.pixel_image_url}?t=${new Date().getTime()}`;
         pixelImage.style.display = 'block';
         pixelDownload.href = data.pixel_image_url;
         pixelDownload.style.display = 'inline';
@@ -1457,28 +2391,25 @@
         pixelDownload.style.display = 'none';
       }
 
-      {
-        const bls = data.periodogram?.bls || {};
-        const tls = data.periodogram?.tls || {};
-        for (const id of ['blsEpoch', 'blsDuration', 'tlsEpoch', 'tlsDuration', 'tlsOddEven']) {
-          byId(id).textContent = '—';
-        }
+      if (data.periodogram) {
+        const bls = data.periodogram.bls || {};
+        const tls = data.periodogram.tls || {};
         const explainAgreement = result => {
-          if (!result.compared_to_ephemeris) return 'No known period supplied to compare';
-          if (result.is_period_match) return `Close match (${result.period_diff_percent}% difference)`;
-          if (result.is_harmonic) return 'Related repeating periods found';
-          return `Does not closely match (${result.period_diff_percent || 'unknown'}% difference)`;
+          if (!result.compared_to_ephemeris) return 'No known period supplied';
+          if (result.is_period_match) return `Close match (${result.period_diff_percent}% diff)`;
+          if (result.is_harmonic) return 'Harmonic period found';
+          return `Mismatch (${result.period_diff_percent || 'unknown'}% diff)`;
         };
         const explainUnavailable = reason => {
           const text = String(reason || '').toLowerCase();
-          if (text.includes('sparse') || text.includes('insufficient')) return 'Not enough clean measurements for this search.';
-          if (text.includes('not executed')) return 'This search was not run.';
-          return reason ? `This search could not run: ${String(reason).replace(/_/g, ' ')}.` : 'This search result is unavailable.';
+          if (text.includes('sparse') || text.includes('insufficient')) return 'Not enough clean measurements.';
+          if (text.includes('not executed')) return 'Not run.';
+          return reason ? `Unavailable: ${String(reason).replace(/_/g, ' ')}` : 'Unavailable';
         };
 
         if (bls.is_available) {
           document.getElementById('blsPeriod').innerText = `${bls.best_period_days.toFixed(4)} d`;
-          document.getElementById('blsMetric').innerText = `Strength ${bls.peak_snr} (SNR)`;
+          document.getElementById('blsMetric').innerText = `SNR ${bls.peak_snr}`;
           document.getElementById('blsEpoch').innerText = bls.best_t0_btjd ? bls.best_t0_btjd.toFixed(4) : '--';
           document.getElementById('blsDuration').innerText = bls.best_duration_hours ? `${bls.best_duration_hours.toFixed(2)} h` : '--';
           document.getElementById('blsAgreement').innerText = explainAgreement(bls);
@@ -1490,7 +2421,7 @@
 
         if (tls.is_available) {
           document.getElementById('tlsPeriod').innerText = `${tls.best_period_days.toFixed(4)} d`;
-          document.getElementById('tlsMetric').innerText = `Strength ${tls.sde} (SDE)`;
+          document.getElementById('tlsMetric').innerText = `SDE ${tls.sde}`;
           document.getElementById('tlsEpoch').innerText = tls.best_t0_btjd ? tls.best_t0_btjd.toFixed(4) : '--';
           document.getElementById('tlsDuration').innerText = tls.best_duration_hours ? `${tls.best_duration_hours.toFixed(2)} h` : '--';
           document.getElementById('tlsOddEven').innerText = diag.odd_even_consistent === true ? 'Similar' : (diag.odd_even_consistent === false ? 'Different' : 'Not checked');
@@ -1501,10 +2432,15 @@
           document.getElementById('tlsAgreement').innerText = 'Not checked';
         }
       }
-      document.querySelector('.workspace').classList.add('has-result');
-      byId('reviewResult').hidden = false;
+
+      reviewLayout.classList.add('has-result');
+      document.getElementById('resultsContent').hidden = false;
+      newReviewBtn.hidden = false;
+      toggleResultInput(false);
+      showResultTab(resultTabs[0]);
+      for (const detail of document.querySelectorAll('.supplemental-detail')) detail.open = false;
+      document.getElementById('resultsHeading').focus();
     }
   </script>
 </body>
-
 </html>
