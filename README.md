@@ -125,3 +125,7 @@ ASTROVET is a candidate-prioritization and triage aid for human review. A high m
 ## First-run review checklist
 
 Run the doctor command, then open the dashboard and upload a supported TESS light curve. Record the TIC ID, sector, and input product before comparing runs. Review the folded transit and diagnostic flags alongside model scores.
+
+## Sharing a candidate review
+
+Attach the vetting evidence report and identify the exact input light curve. Include the selected period, any plausible aliases, and the diagnostic flags that prompted follow-up so a second reviewer can reproduce the decision.
