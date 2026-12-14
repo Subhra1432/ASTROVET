@@ -124,3 +124,7 @@ Status: VALID - Suitable for transit vetting.
 ## Isolating upload failures
 
 If a report fails, retry with one known-good SPOC or QLP light curve. Record the FITS filename, pipeline, sector, and the first error shown. If the known-good file succeeds, compare the two inputs before changing model settings.
+
+## Reviewing cadence retention
+
+Compare the raw and usable cadence counts in the validation output. If cleaning removes many samples, inspect whether the remaining observations still cover the expected transit windows. Record large gaps or missing windows before interpreting a weak signal.
