@@ -143,3 +143,7 @@ In accordance with strict scientific validation protocols, this evaluation is re
 ### Latest Host-Cluster Bootstrap Recheck (2026-11-30)
 
 The frozen model was re-evaluated with 1,000 host-cluster resamples and no refitting. There were 263 test events from 258 hosts, 153 positive and 110 negative. Point estimates: ROC-AUC 0.7768, PR-AUC 0.8251, precision 0.7074, recall 0.8693, F1 0.7801, Brier 0.1903, ECE 0.0510. ECE bootstrap mean was 0.0842 [95% interval 0.0522–0.1213], showing finite-sample bias. See `artifacts/reports/frozen_model_host_bootstrap_v2.json` for intervals and provenance. This is a selected TOI cohort, not an independently blinded validation.
+
+## Score provenance in comparisons
+
+Record whether an ExoMiner++ score came from the published reference catalog or a container run. Report unavailable scores as missing and give the sample count used in any comparison.
