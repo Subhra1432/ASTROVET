@@ -147,3 +147,7 @@ The frozen model was re-evaluated with 1,000 host-cluster resamples and no refit
 ## Score provenance in comparisons
 
 Record whether an ExoMiner++ score came from the published reference catalog or a container run. Report unavailable scores as missing and give the sample count used in any comparison.
+
+## Catalog coverage in baseline comparisons
+
+Report the fraction of evaluated candidates with a matching baseline score. When calculating paired metrics, evaluate both scores on the same matched candidates and report how many were excluded because a score or match was unavailable.
