@@ -139,3 +139,7 @@ For the selected TOI test cohort, the recorded host-bootstrap report gives accur
 ## Reproducing a validation run
 
 Record the commit, model checkpoint, cohort definition, and command. Include the evaluation threshold and sample counts alongside each reported metric so later runs can be compared on the same basis.
+
+## Interpreting injection recovery
+
+Report the number of injected and recovered signals by depth or period bin, along with the recovery criterion. Recovery rates describe sensitivity under the chosen injection conditions. Report false-positive performance separately using examples without injected transits.
