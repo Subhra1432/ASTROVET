@@ -736,17 +736,6 @@ def ssl_pretrain_cmd(
     click.echo("Provenance note: Pretrained on local CPU v1 dataset. Large-scale pretraining on full archive requires GPU cluster.")
 
 
-@cli.command("ui")
-@click.option("--host", default="127.0.0.1", help="Host interface to bind.")
-@click.option("--port", default=8080, type=int, help="Port to listen on.")
-def ui_cmd(host: str, port: int) -> None:
-    """Start local interactive ASTROVET vetting dashboard server."""
-    from astrovet.ui.server import run_dashboard_server
-    run_dashboard_server(host=host, port=port)
-
-
-
-
 @cli.group("model")
 def model_group() -> None:
     """Model training, probability calibration, and evaluation commands."""

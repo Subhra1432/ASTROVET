@@ -12,7 +12,7 @@
 - **Segmented Normalization & Detrending:** Preserves shallow transit signals across telemetry gaps and momentum dumps via robust segment-median scaling and transit-masked Savitzky-Golay polynomial detrending.
 - **Dual Periodicity Search:** Automated Box Least Squares (BLS) and Transit Least Squares (TLS) periodicity search with harmonic and ephemeris verification.
 - **Physics Diagnostics:** Automated approximate limb-darkened transit model fitting, odd-even transit depth consistency test, secondary eclipse search, and diagnostic visualization plotting.
-- **Self-Supervised Learning (SSL) Representations:** Vectorized 16-dimensional convolutional autoencoder representation extracted from normalized phase-folded transit views (`ssl_encoder_trainhosts_v1.npz`).
+- **Self-Supervised Learning (SSL) Representations:** Vectorized 16-dimensional 2-layer MLP autoencoder representation extracted from normalized phase-folded transit views (`ssl_encoder_trainhosts_v1.npz`).
 - **Multi-Modal Fusion Model:** Late fusion classifier (`artifacts/models/fusion_classifier.joblib`) combining 11 physics diagnostics and 16 SSL embeddings with Platt probability calibration.
 - **Interactive Web Dashboard:** Clean, user-friendly browser interface (`http://127.0.0.1:8080`) supporting single-action drag-and-drop FITS upload, candidate vetting, TESS pixel preview rendering, and downloadable Markdown evidence reports.
 - **NASA ExoMiner++ Baseline:** Integrated against official NASA release tag `v1.0.0` (commit `d877a23`). Differentiates published catalog reference matching (`CATALOG`) from live Docker container inference (`CONTAINER_PROCESS`).

@@ -218,6 +218,7 @@ def answer_groq_project_question(
     question: str,
     context_summary: Optional[Dict[str, Any]] = None,
     history: Optional[list[Dict[str, str]]] = None,
+    mode: str = "chat",
 ) -> Tuple[Optional[str], str]:
     """Answer a user question strictly about ASTROVET, TESS vetting, or the active candidate."""
     q_text = str(question or "").strip()
@@ -239,12 +240,31 @@ def answer_groq_project_question(
         "Never claim a planet is confirmed or rejected, never invent missing numbers, and never alter ASTROVET's scores/verdict. "
         "Answer the user's exact question directly in natural, conversational plain English. "
         "Match the format to what they asked (prefer a clear direct explanation rather than forcing everything into bullet points). "
-        "Do NOT use Markdown tables or HTML tags like <br>. Keep replies focused, complete, and under 200 words."
+        "Do NOT use Markdown tables or HTML tags like <br>. Keep replies focused and complete."
     )
+    if mode == "graph_lesson":
+        system_prompt += (
+            " This is a graph-reading lesson for a class 10 student. Write 4 short paragraphs, up to 350 words total. "
+            "Teach what the graph measures, explain the X and Y axes and their units, define the baseline, "
+            "and explain every relevant color, symbol, line, bar, error bar and legend. Give a simple example "
+            "of reading the graph without inventing observed numbers. Then interpret only the supplied run data "
+            "and state what cannot be concluded. You have a text description and measurements, not the image itself. "
+            "Say when a graphical detail or value is not available rather than guessing."
+        )
+    elif mode == "table_lesson":
+        system_prompt += (
+            " This is a measurement-table lesson for a class 10 student. Write four short paragraphs, up to 350 words total. "
+            "Define each row, abbreviation and unit in simple words. Use only the supplied candidate values; "
+            "connect the numbers to their meaning without treating model scores as planet probabilities. "
+            "Explain what the checks support and what they cannot prove. If a value is unavailable, say so. "
+            "Do not invent thresholds, certainty, or a physical meaning for learned model features."
+        )
+    else:
+        system_prompt += " Keep replies under 200 words."
 
     messages: list[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
     if isinstance(context_summary, dict) and context_summary:
-        ctx_json = json.dumps(context_summary, separators=(",", ":"))[:1800]
+        ctx_json = json.dumps(context_summary, separators=(",", ":"))[:3200 if mode in ("graph_lesson", "table_lesson") else 1800]
         messages.append({
             "role": "system",
             "content": "Current candidate vetting summary (JSON): " + ctx_json,
@@ -257,32 +277,41 @@ def answer_groq_project_question(
             content = str(turn.get("content", "")).strip()
             if role in ("user", "assistant") and content:
                 messages.append({"role": role, "content": content[:500]})
-    messages.append({"role": "user", "content": q_text[:1000]})
+    messages.append({"role": "user", "content": q_text[:2400 if mode in ("graph_lesson", "table_lesson") else 1000]})
 
     request_body = {
         "model": model,
         "temperature": 0.2,
-        "max_completion_tokens": 750,
+        "max_completion_tokens": 1300 if mode in ("graph_lesson", "table_lesson") else 750,
         "messages": messages,
     }
-    request = Request(
-        GROQ_CHAT_COMPLETIONS_URL,
-        data=json.dumps(request_body).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "User-Agent": "ASTROVET/0.1.0",
-        },
-        method="POST",
-    )
-
     try:
-        with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-            response_data = json.loads(response.read().decode("utf-8"))
-        answer = response_data["choices"][0]["message"]["content"]
-        if not isinstance(answer, str) or not answer.strip():
-            return None, "Groq returned an empty reply."
-        return answer.strip()[:2500], "AI-generated answer (ASTROVET scores unchanged)."
+        for attempt in range(2):
+            if attempt:
+                # Some models spend the first response budget without producing visible text.
+                # Retry once with a larger budget and a shorter instruction.
+                request_body["max_completion_tokens"] = 2500
+                request_body["messages"] = [
+                    {"role": "system", "content": "Explain the supplied ASTROVET data clearly to a class 10 student. Use plain text, give the requested units and meaning, do not invent values or claim a confirmed planet."},
+                    *messages[1:-1],
+                    {"role": "user", "content": q_text[:1200] + ("\nPlease answer directly in four short paragraphs." if mode in ("graph_lesson", "table_lesson") else "\nPlease answer directly.")},
+                ]
+            request = Request(
+                GROQ_CHAT_COMPLETIONS_URL,
+                data=json.dumps(request_body).encode("utf-8"),
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                    "User-Agent": "ASTROVET/0.1.0",
+                },
+                method="POST",
+            )
+            with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+                response_data = json.loads(response.read().decode("utf-8"))
+            answer = response_data["choices"][0]["message"].get("content")
+            if isinstance(answer, str) and answer.strip():
+                return answer.strip()[:5000 if mode in ("graph_lesson", "table_lesson") else 2500], "AI-generated answer (ASTROVET scores unchanged)."
+        return None, "Groq produced no readable text after two tries. Please retry, or choose another Groq model."
     except HTTPError as exc:
         if exc.code == 401:
             return None, "Groq rejected the API key. Check or replace GROQ_API_KEY."

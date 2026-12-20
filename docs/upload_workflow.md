@@ -65,7 +65,31 @@ When a file is uploaded, ASTROVET immediately runs `audit_lightcurve_fits()`:
    - **Vetting Verdict & Priority Score**: Physics plausibility checks, TLS periodogram results, and diagnostic metrics.
    - **Interactive Phase-Fold & Transit Plots**: Transit-protected folded light curves.
 
+The upload panel shows the selected filename and size, with separate states for
+selection (not yet uploaded), uploading/processing, completion, and failure.
+File selection is locked while a run is processing so the displayed file always
+matches the active input.
+
+Every completed dashboard run is saved under
+`artifacts/reports/<run_id>/dashboard_result.json`, including the complete API
+response, upload audit, processing trace, chart data, diagnostics, explanation,
+and links to that run's retained report images. The **Saved Runs** panel lists all
+completed snapshots, including repeated runs of the same candidate. **Open
+results** restores the dashboard without rerunning inference or contacting MAST;
+**Download data** exports the snapshot as JSON. The landing page starts with no active result. Use Open results to load an earlier
+run explicitly. New analysis or selecting another file clears the active dashboard
+without deleting saved reports. Restarting the server
+keeps these snapshots available as long as its report directory is retained.
+Files selected but not submitted are not persisted by the browser.
+
+This applies to runs completed with the saved-run feature. Older reports remain
+in **Reports & Exports**, but older browser-only summaries cannot restore data
+that was never saved.
+
 ### B. REST API Endpoints
+
+- **`GET /api/runs`**: Lists saved dashboard runs, newest first.
+- **`GET /api/runs?run_id=<run_id>`**: Returns a complete saved dashboard snapshot.
 
 - **`POST /api/upload_and_vet`**:
   - Multipart form data: `file` (binary FITS), optional `candidate_id`, `tic_id`.

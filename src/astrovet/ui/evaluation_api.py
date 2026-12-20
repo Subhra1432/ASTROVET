@@ -93,6 +93,8 @@ def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str,
     figures: List[Dict[str, Any]] = []
     if fig_dir.is_dir():
         for png in sorted(fig_dir.glob("*.png")):
+            if png.name == "toi700d_reference_cutout.png":
+                continue  # Diagnostic comparison asset, not a model-evaluation figure.
             pdf_sibling = png.with_suffix(".pdf")
             figures.append({
                 "id": png.stem,
@@ -247,6 +249,7 @@ def build_reports_index(report_root: Path, project_root: Path) -> Dict[str, Any]
                 "candidate_id": cid,
                 "report_filename": md.name,
                 "report_url": f"/artifacts/reports/{md.name}",
+                "pdf_url": f"/api/report_pdf?candidate_id={cid}",
                 "diagnostics_url": f"/artifacts/reports/{diag_png.name}" if diag_png.is_file() else None,
                 "lightcurve_url": f"/artifacts/reports/{lc_png.name}" if lc_png.is_file() else None,
                 "size_bytes": md.stat().st_size,
@@ -644,3 +647,133 @@ def render_live_eval_chart_png(
     finally:
         if fig is not None:
             plt.close(fig)
+
+
+def run_live_reproducibility_proof(project_root: Path, report_root: Path) -> Dict[str, Any]:
+    """Execute real ASTROVET evaluation & figure scripts live and return verifiable proof."""
+    import subprocess
+    import sys
+    import time
+
+    steps: List[Dict[str, Any]] = []
+    fig_out_dir = report_root / "live_proof_figs"
+    fig_out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Step 1: Real FITS audit on TIC 1942622 (if present) or SPOC 390651552
+    fits_candidates = [
+        project_root / "data" / "uploads" / "00532ea2af8a_20261212_093320_astronet_tess_ffi_s0039-0000000001942622_tess_v01_llc.fits",
+        project_root / "data" / "raw" / "mast" / "tess_s0023_390651552_spoc_lc.fits",
+    ]
+    sample_fits = next((p for p in fits_candidates if p.is_file()), None)
+    if sample_fits:
+        t0 = time.perf_counter()
+        try:
+            from astropy.io import fits
+            import numpy as np
+            with fits.open(sample_fits) as hdul:
+                d = hdul[1].data
+                q = d["QUALITY"]
+                good = int(np.sum(q == 0))
+                bad = int(np.sum(q != 0))
+                btjd0 = float(d["TIME"][q == 0][0])
+                flux_col = "SAP_FLUX" if "SAP_FLUX" in d.names else ("PDCSAP_FLUX" if "PDCSAP_FLUX" in d.names else d.names[1])
+                flux0 = float(d[flux_col][q == 0][0])
+            steps.append({
+                "name": "1. Real TESS FITS Binary Audit",
+                "command": f"astropy.io.fits.open('{sample_fits.name}')",
+                "exit_code": 0,
+                "duration_sec": round(time.perf_counter() - t0, 3),
+                "output": f"File: {sample_fits.name} ({sample_fits.stat().st_size} bytes) | Rows: {len(d)} | Accepted (QUALITY=0): {good} | Rejected: {bad} | First BTJD: {btjd0:.5f} | First {flux_col}: {flux0:.7f}",
+            })
+        except Exception as exc:
+            steps.append({
+                "name": "1. Real TESS FITS Binary Audit",
+                "command": f"astropy.io.fits.open('{sample_fits.name}')",
+                "exit_code": 1,
+                "duration_sec": round(time.perf_counter() - t0, 3),
+                "output": str(exc),
+            })
+
+    data_root = Path(r"D:\Final Year Project\ASTROVET_data\artifacts\models\planet_disposition_prototype\ssl_physics_fusion")
+    features_npz = data_root / "planet_fusion_features.npz"
+    splits_json = data_root / "astrovet_ssl_physics_fusion_splits.json"
+    audit_json = data_root / "planet_fusion_feature_audit.json"
+    model_joblib = project_root / "artifacts" / "models" / "fusion_classifier.joblib"
+    inj_json = project_root / "artifacts" / "reports" / "injection_recovery_paired_v2.json"
+    boot_out = report_root / "live_proof_bootstrap.json"
+
+    if features_npz.is_file() and splits_json.is_file() and audit_json.is_file() and model_joblib.is_file():
+        cmds = [
+            (
+                "2. Frozen Model Host-Bootstrap Evaluation",
+                [
+                    sys.executable, str(project_root / "scripts" / "evaluate_frozen_model.py"),
+                    "--model", str(model_joblib),
+                    "--features", str(features_npz),
+                    "--splits", str(splits_json),
+                    "--feature-audit", str(audit_json),
+                    "--output", str(boot_out),
+                    "--resamples", "200",
+                ],
+            ),
+            (
+                "3. Live Overview Performance Figure",
+                [
+                    sys.executable, str(project_root / "scripts" / "plot_research_performance.py"),
+                    "--features", str(features_npz),
+                    "--splits", str(splits_json),
+                    "--model", str(model_joblib),
+                    "--bootstrap-json", str(boot_out),
+                    "--output-dir", str(fig_out_dir),
+                ],
+            ),
+            (
+                "4. Live Confusion Matrix, Tradeoff & Injection Figures",
+                [
+                    sys.executable, str(project_root / "scripts" / "plot_additional_research_figures.py"),
+                    "--features", str(features_npz),
+                    "--splits", str(splits_json),
+                    "--model", str(model_joblib),
+                    "--bootstrap-json", str(boot_out),
+                    "--injection-json", str(inj_json),
+                    "--output-dir", str(fig_out_dir),
+                ],
+            ),
+        ]
+        for label, cmd in cmds:
+            t0 = time.perf_counter()
+            proc = subprocess.run(cmd, cwd=str(project_root), capture_output=True, text=True, timeout=90)
+            out_txt = (proc.stdout or "").strip() or (proc.stderr or "").strip() or f"Exit code {proc.returncode}"
+            steps.append({
+                "name": label,
+                "command": " ".join(Path(c).name if i == 1 else c for i, c in enumerate(cmd[:2])) + " ...",
+                "exit_code": proc.returncode,
+                "duration_sec": round(time.perf_counter() - t0, 2),
+                "output": out_txt[-800:],
+            })
+    else:
+        steps.append({
+            "name": "2. Frozen Model Evaluation Scripts",
+            "command": "scripts/evaluate_frozen_model.py",
+            "exit_code": 1,
+            "duration_sec": 0.0,
+            "output": "External ASTROVET_data feature bundle not found at D:\\Final Year Project\\ASTROVET_data\\...",
+        })
+
+    boot_data = _read_json(boot_out) or {}
+    stamp = int(time.time())
+    figures = [
+        {"name": p.name, "url": f"/artifacts/reports/live_proof_figs/{p.name}?t={stamp}"}
+        for p in sorted(fig_out_dir.glob("*.png"))
+    ]
+    return {
+        "steps": steps,
+        "bootstrap_summary": {
+            "test_events": boot_data.get("test_events"),
+            "test_hosts": boot_data.get("test_hosts"),
+            "confusion_matrix": boot_data.get("confusion_matrix_tn_fp_fn_tp"),
+            "metrics": boot_data.get("metrics"),
+            "model_sha256": ((boot_data.get("provenance") or {}).get("model") or {}).get("sha256"),
+        } if boot_data else None,
+        "figures": figures,
+    }

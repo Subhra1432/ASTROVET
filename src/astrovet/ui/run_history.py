@@ -1,0 +1,50 @@
+"""Durable dashboard snapshots, alongside each run's immutable report artifacts."""
+
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import re
+from typing import Any
+
+
+def run_directory(report_root: Path, run_id: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{32}", run_id):
+        raise ValueError("Invalid saved run ID.")
+    directory = (report_root / run_id).resolve()
+    if directory.parent != report_root.resolve():
+        raise ValueError("Invalid saved run directory.")
+    return directory
+
+
+def save_run(report_root: Path, payload: dict[str, Any], filename: str | None = None) -> None:
+    """Publish the summary only after the complete dashboard payload is on disk."""
+    directory = run_directory(report_root, payload["run_id"])
+    directory.mkdir(parents=True, exist_ok=True)
+    payload["saved_at"] = datetime.now(timezone.utc).isoformat()
+    payload["input_filename"] = (filename or payload.get("fits_file_used", "FITS")).replace("\\", "/").rsplit("/", 1)[-1]
+    payload["saved_result_url"] = f"/artifacts/reports/{directory.name}/dashboard_result.json"
+    summary = {key: payload.get(key) for key in (
+        "run_id", "candidate_id", "saved_at", "input_filename", "input_size_bytes",
+        "astrovet_raw_score", "class_or_triage_state", "saved_result_url",
+    )}
+    for name, data in (("dashboard_result", payload), ("run_summary", summary)):
+        temporary = directory / f"{name}.tmp"
+        temporary.write_text(json.dumps(data), encoding="utf-8")
+        temporary.replace(directory / f"{name}.json")
+
+
+def list_runs(report_root: Path) -> list[dict[str, Any]]:
+    runs = []
+    for path in report_root.glob("*/run_summary.json"):
+        try:
+            directory = run_directory(report_root, path.parent.name)
+            summary = json.loads(path.read_text(encoding="utf-8"))
+            if summary.get("run_id") == directory.name and (directory / "dashboard_result.json").is_file():
+                runs.append(summary)
+        except (OSError, ValueError, AttributeError):
+            continue
+    return sorted(runs, key=lambda run: run.get("saved_at", ""), reverse=True)
+
+
+def load_run(report_root: Path, run_id: str) -> dict[str, Any]:
+    return json.loads((run_directory(report_root, run_id) / "dashboard_result.json").read_text(encoding="utf-8"))

@@ -44,9 +44,19 @@ Tested across real NASA TESS SPOC and MIT QLP FITS files:
 
 ## 3. Transit Injection-and-Recovery Evaluation
 
-**Benchmark Suite:** `scratch/run_injection_recovery_eval.py`
-**Report Artifacts:** `artifacts/reports/injection_recovery_evaluation.json`, `artifacts/reports/injection_recovery_evaluation.md`
-**Classification:** **SYNTHETIC VALIDATION FIXTURES ONLY** (never presented as observed exoplanets)
+**Current Benchmark (2026-11-30, supersedes earlier run below):**
+- **Script:** `scripts/evaluate_injection_recovery.py`
+- **Artifact:** `artifacts/reports/injection_recovery_paired_v2.json`
+- **Classification:** **SYNTHETIC VALIDATION FIXTURES ONLY** (never presented as observed exoplanets)
+- **Trials:** 120 paired before/after cases (60 on one observed SPOC light curve, 60 on controlled white noise).
+- **Blind BLS New-Signal Recovery:** **60.0%** overall (**33.3%** observed SPOC; **86.7%** controlled white noise). Recovery requires period and observed transit-window agreement, at least two observed events, SNR $\ge$ 5, and no matching peak in the uninjected control.
+- **Depth Retention:** **83.7%** mean blind depth retention; **100%** mean retention with known-ephemeris transit-masked detrending.
+
+### Superseded Earlier Run (Historical Reference Only)
+> **Notice:** The earlier `scratch/run_injection_recovery_eval.py` numbers below used a period-only recovery rule that could credit a pre-existing native transit. They are retained solely for audit history and are **superseded** by the 2026-11-30 paired benchmark above (and Section 0).
+
+**Legacy Benchmark Suite:** `scratch/run_injection_recovery_eval.py`
+**Legacy Report Artifacts:** `artifacts/reports/injection_recovery_evaluation.json`, `artifacts/reports/injection_recovery_evaluation.md`
 
 Evaluated 120 synthetic transit injection trials across two noise regimes:
 1. **Real Flight TESS SPOC Baseline** (TIC 390651552, Sector 23): Natural 736.5 ppm RMS stellar/instrumental noise, downlink gaps, and momentum dump breaks.

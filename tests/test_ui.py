@@ -50,7 +50,7 @@ class TestDashboardUI(unittest.TestCase):
             self.assertEqual(resp.status, 200)
             content = resp.read().decode("utf-8")
             self.assertIn("ASTROVET", content)
-            self.assertIn("Candidate Prioritization", content)
+            self.assertIn("Explore star light curves", content)
 
             # Ensure inputs are blank by default
             self.assertIn('id="candidateIdInput" value=""', content)
@@ -60,11 +60,13 @@ class TestDashboardUI(unittest.TestCase):
 
             # Ensure pre-run display shows a plain-language neutral state and N/A placeholders
             self.assertIn('id="triageBadge" class="triage-badge badge-not-run">Not started</span>', content)
-            self.assertIn('id="valBaselineScore">N/A</span>', content)
-            self.assertIn('id="valBaselineMode">Not checked yet</span>', content)
-            self.assertIn('id="valAstrovetScore">N/A</span>', content)
-            self.assertIn('id="valCalibratedProb">N/A</span>', content)
-            self.assertIn('id="valUncertainty">N/A</span>', content)
+            # Check neutral values independently of layout tags and style attributes.
+            for element_id, text in {
+                "valBaselineScore": "N/A", "valBaselineMode": "Not checked",
+                "valAstrovetScore": "N/A", "valCalibratedProb": "N/A",
+                "valUncertainty": "Uncertainty: N/A",
+            }.items():
+                self.assertRegex(content, rf'id="{element_id}"[^>]*>{text}</')
 
             # Ensure NO pre-run demo scores or synthetic fixture tags exist in the initial HTML
             self.assertNotIn("0.8800", content)

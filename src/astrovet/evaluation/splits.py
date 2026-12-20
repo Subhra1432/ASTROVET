@@ -59,7 +59,9 @@ def make_host_grouped_split(
     assert len(train_tics.intersection(val_tics)) == 0, "Leakage detected: train and val share TICs"
     assert len(train_tics.intersection(cal_tics)) == 0, "Leakage detected: train and cal share TICs"
     assert len(train_tics.intersection(test_tics)) == 0, "Leakage detected: train and test share TICs"
+    assert len(val_tics.intersection(cal_tics)) == 0, "Leakage detected: val and cal share TICs"
     assert len(val_tics.intersection(test_tics)) == 0, "Leakage detected: val and test share TICs"
+    assert len(cal_tics.intersection(test_tics)) == 0, "Leakage detected: cal and test share TICs"
 
     split_results: Dict[str, List[Dict[str, Any]]] = {
         "train": [],

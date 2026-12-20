@@ -50,6 +50,12 @@ def generate_candidate_markdown_report(
     lines = [
         f"# ASTROVET Candidate Vetting Report: `{candidate.candidate_id}`",
         "",
+        "## Executive summary",
+        "",
+        f"ASTROVET assigned this candidate a **{triage.replace('_', ' ').lower()}** review status and a raw model score of **{prediction.astrovet_raw_score:.1%}**. This score ranks the candidate for follow-up; it is not the probability that a planet exists. Review the light curve, independent period searches, transit fit, and warning codes together before deciding what to investigate next.",
+        "",
+        "The tables below separate measured or fitted values from model outputs. A value marked N/A means that the corresponding check was unavailable or not reported for this run. No single graph or score establishes a planet discovery.",
+        "",
         "> [!IMPORTANT]",
         "> **Scientific Status:** ASTROVET is a candidate-prioritization and triage aid for human review.",
         "> A high model score is **NOT** a planet confirmation or statistical validation.",
@@ -103,10 +109,14 @@ def generate_candidate_markdown_report(
         "",
         f"### Actionable Triage Recommendation: **`{triage}`**",
         "",
+        "**How to use this result.** Treat the status as an order for human review. Inspect the strongest supporting and conflicting evidence below, then compare it with independent observations or catalog information where available. The status is not a final scientific classification.",
+        "",
         f"- **Out-Of-Distribution (OOD) Flag:** `{'YES (ANOMALY)' if prediction.ood_flag else 'NO'}`",
         f"- **Missing Diagnostic Modalities:** `{', '.join(prediction.missing_modalities) if prediction.missing_modalities else 'None (All Available)'}`",
         "",
         "## 3. Physics-Informed Diagnostics",
+        "",
+        "A transit fit compares the observed dip with a simplified model of a planet crossing a star. Depth describes how much light is lost, duration describes how long the dip lasts, and signal-to-noise describes how clearly it stands above measurement variation. Odd and even events should have similar depths for a simple repeating transit; a secondary eclipse may point to a different explanation. These checks are indicators, not proof.",
         "",
         "| Diagnostic | Value | Availability | Scientific Interpretation |",
         "|---|---|---|---|",
@@ -120,6 +130,8 @@ def generate_candidate_markdown_report(
         f"| **Physical Plausibility** | `{'PASSED' if p_diag.plausibility_all_passed else 'FAILED'}` | Validated | Period > 0, Dur < Period, Feasible Depth |",
         "",
         "## 4. Periodicity Search & Verification (BLS & TLS)",
+        "",
+        "BLS and TLS search for repeating dips using different templates. Compare their best periods with each other and with the candidate period. Agreement supports a repeatable signal; a multiple or fraction of the reported period can indicate a harmonic. Disagreement or an unavailable search calls for closer inspection, but does not by itself rule out a planet.",
         "",
         "> [!NOTE]",
         "> **Periodicity Interpretation Notice:** Box Least Squares (BLS) and Transit Least Squares (TLS) detect repeating",
@@ -141,6 +153,8 @@ def generate_candidate_markdown_report(
         "",
         "## 5. Human-Review Evidence & Reason Codes",
         "",
+        "Reason codes name checks that need attention. Read each code beside the corresponding graph or measurement; several codes can describe the same underlying issue and should not be counted as independent evidence.",
+        "",
     ])
 
     if prediction.reason_codes:
@@ -153,6 +167,8 @@ def generate_candidate_markdown_report(
     lines.append("")
     explanation = getattr(prediction, "explanation", {}) or {}
     lines.extend(["## 6. Score Explanation", ""])
+    lines.append("These contributions describe how the trained scoring model responded to its input features. Positive values push its score upward and negative values push it downward. They do not measure the physical cause of the dip, and embedding features are learned numerical patterns rather than directly measured planet properties.")
+    lines.append("")
     basis = explanation.get("basis", "unavailable")
     lines.append(f"- **Explanation basis:** `{basis}`")
     if "top_contributions" in explanation:
@@ -219,6 +235,7 @@ def vet_and_generate_report(
     allow_synthetic: bool = False,
     synthetic_fixture_ok: bool = False,
     model_artifact: Optional[str | Path] = None,
+    on_stage_update: Optional[Any] = None,
 ) -> dict:
     """
     End-to-end programmatic pipeline for candidate vetting and report generation.
@@ -312,9 +329,68 @@ def vet_and_generate_report(
             )
 
     raw_lc = read_tess_fits_lightcurve(resolved_fits)
+    from astrovet.explain.processing_report import (
+        PipelineStageTracker,
+        inspect_fits_table_quality,
+        build_before_after_plot_series,
+        assemble_processing_report,
+    )
+    tracker = PipelineStageTracker(on_update=on_stage_update)
+    fits_audit_raw = inspect_fits_table_quality(resolved_fits)
+    tracker.finish(
+        tracker.start(
+            "fits_reading",
+            "FITS Light-Curve Reading",
+            "Reads the binary table HDU, detects pipeline origin (SPOC/QLP/generic), selects the primary flux column, and computes empirical median cadence.",
+            rows_in=int(fits_audit_raw.get("total_rows", len(raw_lc.time))),
+        ),
+        status="done",
+        rows_out=int(len(raw_lc.time)),
+        rows_removed=0,
+        params={
+            "pipeline_origin": raw_lc.pipeline_origin,
+            "selected_flux_column": fits_audit_raw.get("selected_flux_column"),
+            "cadence_seconds": raw_lc.cadence_seconds,
+            "format": fits_audit_raw.get("format"),
+        },
+    )
+
+    qf_token = tracker.start(
+        "quality_filter",
+        "Quality & Finite Cadence Filtering",
+        "Removes cadences with non-finite time/flux, non-positive flux, or SPOC quality flags matching the active bitmask.",
+        rows_in=int(len(raw_lc.time)),
+    )
     clean_t, clean_f, clean_fe, q_rep = filter_quality_cadences(raw_lc.time, raw_lc.flux, raw_lc.flux_err, raw_lc.quality)
+    fb = fits_audit_raw.get("filter_breakdown", {})
+    tracker.finish(
+        qf_token,
+        status="done",
+        rows_out=int(len(clean_t)),
+        rows_removed=int(len(raw_lc.time) - len(clean_t)),
+        changes={
+            "non_finite_time": fb.get("non_finite_time", 0),
+            "non_finite_flux": fb.get("non_finite_flux", 0),
+            "non_positive_flux": fb.get("non_positive_flux", 0),
+            "quality_flagged": fb.get("quality_flagged", 0),
+            "both_bad_and_flagged": fb.get("both_bad_and_flagged", 0),
+        },
+        params={"quality_bitmask": int(q_rep.get("bitmask_used", 6575))},
+    )
+
+    tracker.add_unavailable(
+        "outlier_removal",
+        "Outlier Removal (Sigma-Clipping)",
+        "Not available — ASTROVET does not run an outlier-removal or sigma-clipping stage.",
+    )
 
     # 2. Ephemeris Resolution: Supplied args -> Catalog Lookup -> BLS/TLS Recovery
+    eph_token = tracker.start(
+        "ephemeris_resolution",
+        "Ephemeris Resolution",
+        "Checks user-supplied orbital parameters, otherwise looks up the candidate in the NASA ExoMiner++ SPOC S1–S67 catalog.",
+        rows_in=int(len(clean_t)),
+    )
     dash_csv = find_default_catalog_path(project_root)
     cat_df = pd.read_csv(dash_csv, low_memory=False) if dash_csv and dash_csv.is_file() else pd.DataFrame()
     matched_row = None
@@ -330,6 +406,7 @@ def vet_and_generate_report(
     ruwe = 1.0
     label_val = "UNREVIEWED"
 
+    eph_source = "user_supplied" if period is not None else "unresolved_will_search"
     if resolved_period is None:
         if matched_row is not None:
             resolved_period = float(matched_row.get("Orbital Period [day]", 0.0))
@@ -338,9 +415,29 @@ def vet_and_generate_report(
             resolved_depth = float(matched_row.get("Transit Depth [ppm]", 0.0))
             ruwe = float(matched_row.get("Gaia RUWE", 1.0))
             label_val = "PC"
+            eph_source = "catalog_lookup"
+    tracker.finish(
+        eph_token,
+        status="done",
+        rows_out=int(len(clean_t)),
+        rows_removed=0,
+        params={
+            "source": eph_source,
+            "period_days": resolved_period,
+            "epoch_btjd": resolved_epoch,
+            "duration_hours": resolved_duration,
+            "depth_ppm": resolved_depth,
+        },
+    )
 
     # 3. Periodicity Search & Ephemeris Recovery (BLS & TLS)
     periodogram_res: Dict[str, Any] = {}
+    pg_token = tracker.start(
+        "periodogram_search",
+        "Dual Periodicity Search (BLS & TLS)",
+        "Runs Box Least Squares (BLS) and Transit Least Squares (TLS) on the quality-filtered light curve before detrending to verify or recover repeating transits.",
+        rows_in=int(len(clean_t)),
+    )
     if search_periods:
         periodogram_res = run_periodicity_search(
             time=clean_t,
@@ -351,6 +448,31 @@ def vet_and_generate_report(
             candidate_period=resolved_period,
             candidate_epoch=resolved_epoch,
             candidate_duration=resolved_duration,
+        )
+        bls_meta = periodogram_res.get("bls", {})
+        tls_meta = periodogram_res.get("tls", {})
+        tracker.finish(
+            pg_token,
+            status="done" if (bls_meta.get("is_available") or tls_meta.get("is_available")) else "failed",
+            rows_out=int(len(clean_t)),
+            rows_removed=0,
+            params={
+                "min_period_days": min_period_days,
+                "max_period_days": max_period_days,
+                "bls_best_period_days": bls_meta.get("best_period_days"),
+                "bls_snr": bls_meta.get("peak_snr"),
+                "tls_best_period_days": tls_meta.get("best_period_days"),
+                "tls_sde": tls_meta.get("sde"),
+                "period_agreement": periodogram_res.get("period_agreement"),
+            },
+        )
+    else:
+        tracker.finish(
+            pg_token,
+            status="not_available",
+            rows_out=int(len(clean_t)),
+            rows_removed=0,
+            explanation="Periodogram search was disabled for this run (--no-search-periods).",
         )
 
     # Where no ephemeris existed, recover from BLS/TLS search
@@ -388,18 +510,79 @@ def vet_and_generate_report(
             resolved_depth = 0.0
 
     # 4. Phase Folding & Multi-View Extraction
+    norm_token = tracker.start(
+        "normalization_detrending",
+        "Segmented Normalization & Detrending",
+        "Sorts cadences by time, splits on downlink gaps > 0.5 days, scales each segment by its robust median, and divides out a transit-masked Savitzky-Golay trend (polyorder=2).",
+        rows_in=int(len(clean_t)),
+    )
     norm_lc = segment_and_normalize_lightcurve(
         clean_t, clean_f, clean_fe,
         ephemeris_period_days=resolved_period,
         ephemeris_epoch_btjd=resolved_epoch,
         ephemeris_duration_hours=resolved_duration,
     )
+    tracker.finish(
+        norm_token,
+        status="done",
+        rows_out=int(len(norm_lc.time)),
+        rows_removed=0,
+        rows_changed=int(len(norm_lc.time)),
+        changes={"segments_created": len(norm_lc.segments), "values_normalized_and_detrended": int(len(norm_lc.time))},
+        params={
+            "gap_threshold_days": 0.5,
+            "savgol_max_window": 501,
+            "savgol_polyorder": 2,
+            "transit_masked": bool(resolved_period and resolved_epoch and resolved_duration),
+            "segment_count": len(norm_lc.segments),
+        },
+    )
+
+    import numpy as _np
+    fold_valid_mask = (
+        _np.isfinite(norm_lc.time)
+        & _np.isfinite(norm_lc.flux_detrended)
+        & _np.isfinite(norm_lc.flux_err_norm)
+        & (norm_lc.flux_err_norm > 0.0)
+    )
+    fold_rows_out = int(_np.sum(fold_valid_mask))
+    fold_token = tracker.start(
+        "phase_folding",
+        "Phase Folding & Multi-View Binning",
+        "Drops cadences with non-finite/non-positive flux_err, folds on the orbital period, and creates binned views (200-bin primary zoom, 500-bin full orbit, odd/even, individual stamps).",
+        rows_in=int(len(norm_lc.time)),
+    )
     primary_zoom, full_orbit, odd_zoom, even_zoom, stamps = extract_transit_views(
         norm_lc.time, norm_lc.flux_detrended, norm_lc.flux_err_norm,
         resolved_period, resolved_epoch, resolved_duration,
     )
+    tracker.finish(
+        fold_token,
+        status="done",
+        rows_out=fold_rows_out,
+        rows_removed=int(len(norm_lc.time) - fold_rows_out),
+        changes={
+            "bad_flux_err_removed": int(len(norm_lc.time) - fold_rows_out),
+            "primary_zoom_bins": int(len(primary_zoom.flux)),
+            "primary_zoom_valid_bins": int(_np.sum(primary_zoom.valid_mask)),
+            "full_orbit_bins": int(len(full_orbit.flux)),
+            "transit_stamps_extracted": int(len(stamps)),
+        },
+        params={
+            "period_days": round(float(resolved_period), 5),
+            "epoch_btjd": round(float(resolved_epoch), 4),
+            "duration_hours": round(float(resolved_duration), 3),
+            "num_transit_bins": 200,
+        },
+    )
 
     # 5. Physics Diagnostics (with Periodogram integration)
+    phys_token = tracker.start(
+        "physics_diagnostics",
+        "Physics-Informed Diagnostics",
+        "Fits an approximate transit model and evaluates odd/even depth consistency, secondary eclipse depth, cross-event consistency, and physical plausibility checks.",
+        rows_in=int(fold_rows_out),
+    )
     phys_diag, fit_res = run_physics_diagnostics(
         primary_zoom=primary_zoom,
         full_orbit=full_orbit,
@@ -413,8 +596,29 @@ def vet_and_generate_report(
         reported_depth_ppm=resolved_depth,
         periodogram_results=periodogram_res,
     )
+    tracker.finish(
+        phys_token,
+        status="done",
+        rows_out=int(fold_rows_out),
+        rows_removed=0,
+        params={
+            "depth_ppm": phys_diag.transit_depth_fitted_ppm,
+            "duration_hours": phys_diag.transit_duration_fitted_hours,
+            "transit_snr": phys_diag.transit_snr,
+            "reduced_chi2": phys_diag.fit_chi2_reduced,
+            "odd_even_consistent": phys_diag.odd_even_consistent,
+            "secondary_eclipse_detected": phys_diag.secondary_eclipse_detected,
+            "plausibility_all_passed": phys_diag.plausibility_all_passed,
+        },
+    )
 
     # 6. Baseline Reference Branch (Catalog or Container)
+    base_token = tracker.start(
+        "baseline_exominer",
+        "NASA ExoMiner++ Baseline Reference",
+        "Looks up the published NASA ExoMiner++ SPOC 2-min S1–S67 catalog score (or runs the optional Docker container). Missing scores remain None.",
+        rows_in=1,
+    )
     if baseline_mode == "synthetic":
         if not (allow_synthetic or synthetic_fixture_ok):
             raise ValueError(
@@ -436,6 +640,17 @@ def vet_and_generate_report(
     else:  # catalog
         adapter = ExoMinerBaselineAdapter(catalog_path=dash_csv if dash_csv and dash_csv.is_file() else None, is_synthetic=False)
         b_pred = adapter.predict_candidate(req_candidate_id, req_tic, req_plnt, req_sec)
+    tracker.finish(
+        base_token,
+        status="done" if (b_pred and b_pred.score is not None) else "not_available",
+        rows_out=1,
+        rows_removed=0,
+        params={
+            "mode": b_pred.execution_mode if b_pred else baseline_mode,
+            "status": b_pred.status if b_pred else "UNAVAILABLE",
+            "score": b_pred.score if b_pred else None,
+        },
+    )
 
     # Load the opt-in fusion artifact before embedding so its training-time
     # encoder fingerprint can be checked before any prediction is produced.
@@ -485,6 +700,13 @@ def vet_and_generate_report(
     validate_ssl_checkpoint_compatibility(fusion, encoder_mode, ssl_checkpoint)
 
     # 7. Representation Branch (SSL Neural Encoder vs PCA Prototype)
+    ssl_token = tracker.start(
+        "ssl_autoencoder",
+        "SSL Autoencoder Embedding (2-layer MLP)",
+        "Encodes the 200-bin phase-folded transit profile into a 16-dimensional L2-normalized embedding. Missing bins are linearly interpolated inside the encoder.",
+        rows_in=int(len(primary_zoom.flux)),
+    )
+    nan_bins_in = int(_np.sum(~_np.isfinite(primary_zoom.flux)))
     if encoder_mode == "ssl":
         # Never feed random, untrained weights into the fusion features. A missing
         # checkpoint means this modality is unavailable, not a random embedding.
@@ -505,8 +727,38 @@ def vet_and_generate_report(
         pca_enc = LightCurvePCAPrototypeEncoder(embedding_dim=16)
         emb = pca_enc.encode(primary_zoom.flux)
     phys_diag.modality_availability["ssl_representation"] = emb is not None
+    tracker.finish(
+        ssl_token,
+        status="done" if emb is not None else "not_available",
+        rows_out=int(len(emb)) if emb is not None else 0,
+        rows_removed=0,
+        rows_changed=nan_bins_in if emb is not None else 0,
+        changes={"nan_bins_interpolated": nan_bins_in} if emb is not None else {},
+        params={
+            "encoder_mode": encoder_mode,
+            "embedding_dim": int(len(emb)) if emb is not None else None,
+            "checkpoint": Path(ssl_checkpoint).name if ssl_checkpoint else None,
+        },
+        explanation=(
+            "Encoded 200-bin folded transit view into a 16-D embedding."
+            if emb is not None
+            else "No trained SSL checkpoint available; representation modality omitted."
+        ),
+    )
+
+    tracker.add_unavailable(
+        "clustering",
+        "Clustering",
+        "Not available — no clustering stage (e.g., k-means, UMAP, or t-SNE) is implemented in ASTROVET.",
+    )
 
     # 8. Late Fusion & Triage
+    clf_token = tracker.start(
+        "classification_fusion",
+        "Feature Fusion, Classification & Calibration",
+        "Combines physics diagnostics and SSL embedding, applies StandardScaler and LogisticRegression, optionally runs Platt calibration, and assigns triage state and reason codes.",
+        rows_in=1,
+    )
     pred = fusion.predict_single(
         candidate_id=req_candidate_id,
         tic_id=req_tic,
@@ -515,6 +767,20 @@ def vet_and_generate_report(
         ssl_embedding=emb,
         calibrator=None,
         run_id=run_id,
+    )
+    tracker.finish(
+        clf_token,
+        status="done",
+        rows_out=1,
+        rows_removed=0,
+        params={
+            "score_type": pred.score_type,
+            "raw_score": pred.astrovet_raw_score,
+            "calibrated_score": pred.calibrated_planet_like_probability,
+            "is_calibrated": pred.is_calibrated,
+            "triage_state": pred.triage_state.value,
+            "feature_count": len(fusion.feature_names) if fusion.feature_names else 30,
+        },
     )
     if is_synth_lightcurve or (b_pred and b_pred.is_synthetic):
         pred.is_synthetic = True
@@ -591,10 +857,33 @@ def vet_and_generate_report(
         output_path=report_file,
     )
 
+    lc_visuals = build_before_after_plot_series(
+        raw_time=raw_lc.time,
+        raw_flux=raw_lc.flux,
+        raw_quality=raw_lc.quality,
+        clean_time=norm_lc.time,
+        clean_flux_detrended=norm_lc.flux_detrended,
+    )
+    processing_report_file = out_dir / f"{req_candidate_id}_processing_report.json"
+    processing_report = assemble_processing_report(
+        run_id=run_id,
+        candidate_id=req_candidate_id,
+        tic_id=req_tic,
+        sector=raw_lc.sector if raw_lc.sector is not None else sec_num,
+        pipeline_origin=raw_lc.pipeline_origin,
+        upload_summary=fits_audit_raw,
+        stages=tracker.stages,
+        lightcurve_visuals=lc_visuals,
+        prediction=pred,
+        output_path=processing_report_file,
+    )
+
     return {
         "candidate": cand_rec,
         "prediction": pred,
         "report_file": report_file,
+        "processing_report_file": processing_report_file,
+        "processing_report": processing_report,
         "plot_file": plot_file,
         "lightcurve_plot_file": lightcurve_plot_file,
         "periodogram_results": periodogram_res,

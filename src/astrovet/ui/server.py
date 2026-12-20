@@ -27,9 +27,29 @@ from uuid import uuid4
 from astrovet.baseline.adapter import ExoMinerBaselineAdapter
 from astrovet.explain.report import vet_and_generate_report
 from astrovet.explain.pixel_preview import get_tess_cutout, render_tess_pixel_preview
+from astrovet.explain.pdf_report import generate_saved_run_pdf, generate_legacy_report_pdf
 from astrovet.explain.groq_explainer import generate_groq_explanation, answer_groq_project_question
+from astrovet.explain.processing_report import (
+    init_live_job,
+    update_live_job_stage,
+    complete_live_job,
+    get_live_job,
+)
 from astrovet.explain.plots import generate_fit_residuals_plot, generate_session_cohort_plot
-from astrovet.ui.evaluation_api import build_evaluation_payload, build_reports_index, evaluate_uploaded_dataset, render_live_eval_chart_png
+from astrovet.ui.evaluation_api import (
+    build_evaluation_payload,
+    build_reports_index,
+    evaluate_uploaded_dataset,
+    render_live_eval_chart_png,
+    run_live_reproducibility_proof,
+)
+from astrovet.ids import parse_candidate_string, make_canonical_candidate_id, resolve_candidate_identity
+from astrovet.ui.run_history import list_runs, load_run, save_run
+from astrovet.lightcurves.validator import (
+    store_uploaded_lightcurve,
+    audit_lightcurve_fits,
+    MAX_UPLOAD_SIZE_BYTES,
+)
 
 
 def _safe_round(value: Any, ndigits: int) -> Optional[float]:
@@ -42,12 +62,6 @@ def _safe_round(value: Any, ndigits: int) -> Optional[float]:
     if not math.isfinite(num):
         return None
     return round(num, ndigits)
-from astrovet.ids import parse_candidate_string, make_canonical_candidate_id, resolve_candidate_identity
-from astrovet.lightcurves.validator import (
-    store_uploaded_lightcurve,
-    audit_lightcurve_fits,
-    MAX_UPLOAD_SIZE_BYTES,
-)
 
 
 UI_DIR = Path(__file__).parent / "static"
@@ -137,6 +151,43 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 self.send_error(404, "Artifact file not found")
             return
 
+        elif path == "/api/report_pdf":
+            run_id = parse_qs(parsed_url.query).get("run_id", [None])[0]
+            candidate_id = parse_qs(parsed_url.query).get("candidate_id", [None])[0]
+            try:
+                reference = PROJECT_ROOT / "artifacts" / "reports" / "research_figures" / "toi700d_reference_cutout.png"
+                if run_id:
+                    pdf_file = generate_saved_run_pdf(load_run(self.report_root, run_id), self.report_root, reference)
+                elif candidate_id:
+                    pdf_file = generate_legacy_report_pdf(self.report_root, candidate_id, reference)
+                else:
+                    raise ValueError("Missing report identifier.")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/pdf")
+                self.send_header("Content-Disposition", f'attachment; filename="{pdf_file.name}"')
+                self.send_header("Content-Length", str(pdf_file.stat().st_size))
+                self.end_headers()
+                with pdf_file.open("rb") as source:
+                    self.wfile.write(source.read())
+            except (ValueError, FileNotFoundError):
+                self._send_json_error(404, "Saved run not found.")
+            except (OSError, KeyError):
+                self._send_json_error(500, "Could not build the PDF report.")
+            return
+
+        elif path == "/api/runs":
+            run_id = parse_qs(parsed_url.query).get("run_id", [None])[0]
+            try:
+                payload = load_run(self.report_root, run_id) if run_id else {"runs": list_runs(self.report_root)}
+                self._send_json_success(payload)
+            except FileNotFoundError:
+                self._send_json_error(404, "Saved run not found.")
+            except ValueError:
+                self._send_json_error(400, "Invalid saved run ID or unreadable saved result.")
+            except OSError:
+                self._send_json_error(500, "Could not read saved results from disk.")
+            return
+
         elif path == "/api/evaluation":
             self._send_json_success(build_evaluation_payload(self.report_root, PROJECT_ROOT))
             return
@@ -158,6 +209,19 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             self.wfile.write(png_bytes)
             return
 
+        elif path == "/api/job_status":
+            query = parse_qs(parsed_url.query)
+            job_id = (query.get("job_id", [""])[0] or "").strip()
+            if not job_id:
+                self._send_json_error(400, "job_id query parameter is required.")
+                return
+            job = get_live_job(job_id)
+            if job is None:
+                self._send_json_success({"job_id": job_id, "status": "waiting", "stages": []})
+                return
+            self._send_json_success(job)
+            return
+
         elif path == "/api/vet":
             query = parse_qs(parsed_url.query)
             candidate_id_param = query.get("candidate_id", [None])[0]
@@ -170,6 +234,7 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             fits_file = fits_file_param.strip() if fits_file_param and fits_file_param.strip() else None
             retrieve_mast = query.get("retrieve_mast", ["false"])[0].lower() in ["true", "1", "yes"]
             baseline_mode = query.get("baseline_mode", [os.environ.get("ASTROVET_BASELINE_MODE", "catalog")])[0]
+            job_id = (query.get("job_id", [""])[0] or "").strip() or None
             if baseline_mode not in {"catalog", "container"}:
                 self._send_json_error(400, "baseline_mode must be 'catalog' or 'container'.")
                 return
@@ -181,10 +246,12 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                     (PROJECT_ROOT / "data").resolve(),
                     (PROJECT_ROOT / "artifacts").resolve(),
                 ]
-                # Also allow parent directory if inside the known project dataset directory
-                external_dataset = Path(r"D:\Final Year Projet").resolve()
-                if external_dataset.is_dir():
-                    allowed_roots.append(external_dataset)
+                # Also allow an explicitly configured dataset directory if set
+                external_dataset_env = os.environ.get("ASTROVET_DATA_DIR", "").strip()
+                if external_dataset_env:
+                    external_dataset = Path(external_dataset_env).expanduser().resolve()
+                    if external_dataset.is_dir():
+                        allowed_roots.append(external_dataset)
 
                 is_allowed = any(root == p_fits or root in p_fits.parents for root in allowed_roots)
                 if not is_allowed:
@@ -264,7 +331,14 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                     duration=duration,
                     depth=depth,
                     baseline_mode=baseline_mode,
+                    job_id=job_id,
                 )
+                payload["input_size_bytes"] = Path(fits_file).stat().st_size
+                save_run(self.report_root, payload)
+                try:
+                    generate_saved_run_pdf(payload, self.report_root, PROJECT_ROOT / "artifacts" / "reports" / "research_figures" / "toi700d_reference_cutout.png")
+                except Exception as pdf_error:
+                    payload["pdf_status"] = f"PDF will be generated when requested: {pdf_error}"
                 self._send_json_success(payload)
             except Exception as e:
                 import traceback
@@ -310,6 +384,7 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             duration: Optional[float] = None
             depth: Optional[float] = None
             baseline_mode = os.environ.get("ASTROVET_BASELINE_MODE", "catalog")
+            job_id: Optional[str] = None
             numeric_fields = {}
 
             if "multipart/form-data" in content_type:
@@ -339,6 +414,8 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                         value = payload.decode("utf-8", errors="ignore").strip().lower()
                         if value in {"catalog", "container"}:
                             baseline_mode = value
+                    elif name == "job_id" and payload:
+                        job_id = payload.decode("utf-8", errors="ignore").strip() or None
             else:
                 # Raw binary upload with query parameters
                 file_bytes = body_bytes
@@ -349,6 +426,8 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                     candidate_id = query["candidate_id"][0].strip()
                 if query.get("baseline_mode") and query["baseline_mode"][0] in {"catalog", "container"}:
                     baseline_mode = query["baseline_mode"][0]
+                if query.get("job_id") and query["job_id"][0]:
+                    job_id = query["job_id"][0].strip() or None
                 for name in ("period", "epoch", "duration", "depth"):
                     if query.get(name) and query[name][0]:
                         numeric_fields[name] = query[name][0]
@@ -421,8 +500,15 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                     duration=duration,
                     depth=depth,
                     baseline_mode=baseline_mode,
+                    job_id=job_id,
                 )
                 payload["upload_audit"] = audit_result
+                payload["input_size_bytes"] = len(file_bytes)
+                save_run(self.report_root, payload, filename=filename)
+                try:
+                    generate_saved_run_pdf(payload, self.report_root, PROJECT_ROOT / "artifacts" / "reports" / "research_figures" / "toi700d_reference_cutout.png")
+                except Exception as pdf_error:
+                    payload["pdf_status"] = f"PDF will be generated when requested: {pdf_error}"
                 self._send_json_success(payload)
             except Exception as e:
                 import traceback
@@ -490,6 +576,14 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 self._send_json_error(400, str(e))
             except Exception as e:
                 self._send_json_error(500, f"Dataset evaluation failed: {e}")
+            return
+
+        elif path == "/api/run_live_proof":
+            try:
+                proof = run_live_reproducibility_proof(PROJECT_ROOT, self.report_root)
+                self._send_json_success(proof)
+            except Exception as e:
+                self._send_json_error(500, f"Live proof failed: {e}")
             return
 
         elif path == "/api/groq_key":
@@ -570,6 +664,7 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 question=question,
                 context_summary=context,
                 history=history,
+                mode=req_data.get("mode") if req_data.get("mode") in ("graph_lesson", "table_lesson") else "chat",
             )
             self._send_json_success({"answer": answer, "status": status_msg})
             return
@@ -586,28 +681,39 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
         duration: Optional[float] = None,
         depth: Optional[float] = None,
         baseline_mode: str = "catalog",
+        job_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Run complete vetting pipeline strictly with real observed data."""
         # Every request owns its artifacts. Concurrent or repeated candidate runs
         # must not change the report behind an already displayed result link.
         run_directory = self.report_root / uuid4().hex
         artifact_prefix = f"/artifacts/reports/{run_directory.name}"
-        res = vet_and_generate_report(
-            candidate_id=candidate_id,
-            output_dir=run_directory,
-            fits_file=fits_file,
-            period=period,
-            epoch=epoch,
-            duration=duration,
-            depth=depth,
-            baseline_mode=baseline_mode,
-            search_periods=True,
-            synthetic_fixture_ok=False,
-            allow_synthetic=False,
-            encoder_mode="ssl",
-            ssl_checkpoint=resolve_ssl_checkpoint(),
-            model_artifact=resolve_fusion_model(),
-        )
+        if job_id:
+            init_live_job(job_id, candidate_id=candidate_id)
+        try:
+            res = vet_and_generate_report(
+                candidate_id=candidate_id,
+                output_dir=run_directory,
+                fits_file=fits_file,
+                period=period,
+                epoch=epoch,
+                duration=duration,
+                depth=depth,
+                baseline_mode=baseline_mode,
+                search_periods=True,
+                synthetic_fixture_ok=False,
+                allow_synthetic=False,
+                encoder_mode="ssl",
+                ssl_checkpoint=resolve_ssl_checkpoint(),
+                model_artifact=resolve_fusion_model(),
+                on_stage_update=(lambda rec: update_live_job_stage(job_id, rec)) if job_id else None,
+            )
+            if job_id:
+                complete_live_job(job_id, status="done")
+        except Exception as exc:
+            if job_id:
+                complete_live_job(job_id, status="failed", error=str(exc))
+            raise
         pred = res["prediction"]
         b_pred = pred.baseline_prediction
         b_mode = b_pred.execution_mode if b_pred else "UNAVAILABLE"
@@ -766,6 +872,7 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             pass
 
         return {
+            "run_id": run_directory.name,
             "candidate_id": pred.candidate_id,
             "baseline_score": pred.baseline_score,
             "baseline_execution_mode": b_mode,
@@ -804,6 +911,8 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 "transit_depth_ppm": res["candidate"].ephemeris.transit_depth_ppm if res.get("candidate") else None,
             },
             "report_url": f"{artifact_prefix}/{pred.candidate_id}_report.md",
+            "processing_report_url": f"{artifact_prefix}/{pred.candidate_id}_processing_report.json",
+            "processing_report": res.get("processing_report"),
             "diagnostics": pred.physics_diagnostics.model_dump(),
             "periodogram": {
                 "bls": pgram.get("bls", {"is_available": False, "reason": "BLS not executed"}),
