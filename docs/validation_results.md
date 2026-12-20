@@ -145,3 +145,11 @@ py -3.11 scripts/plot_training_data_learning_curve.py --features "$features\plan
 | `injection_recovery_period_duration` | Recovery rate across injected orbital periods and durations, with trial count per cell | Same limited synthetic injection set; cells pool depths and noise regimes. Use as a diagnostic illustration only. |
 
 For the selected TOI test cohort, the recorded host-bootstrap report gives accuracy 0.7148 (95% interval 0.6591–0.7701), balanced accuracy 0.6846 (0.6298–0.7382), ROC-AUC 0.7768 (0.7162–0.8314), average precision 0.8251 (0.7604–0.8777), precision 0.7074 (0.6400–0.7732), recall 0.8693 (0.8163–0.9211), and F1 0.7801 (0.7304–0.8282) at threshold 0.50. Report cohort size, host-disjoint split policy, and CP/KP versus FP/FA label definition alongside these values. These results describe the available selected TOI cohort; they do not establish performance on all TESS observations.
+
+## Reproducing a validation run
+
+Record the commit, model checkpoint, cohort definition, and command. Include the evaluation threshold and sample counts alongside each reported metric so later runs can be compared on the same basis.
+
+## Interpreting injection recovery
+
+Report the number of injected and recovered signals by depth or period bin, along with the recovery criterion. Recovery rates describe sensitivity under the chosen injection conditions. Report false-positive performance separately using examples without injected transits.

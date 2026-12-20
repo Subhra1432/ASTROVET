@@ -61,3 +61,11 @@
 | `transit_timing_scatter_minutes`| `float` | minutes | Standard deviation of individual transit timing offsets |
 | `plausibility_all_passed` | `bool` | None | Validates $P>0$, $T_{dur}<P$, and physically bounded geometry |
 | `modality_availability` | `dict` | None | Explicit boolean availability map for each diagnostic branch |
+
+## Light-curve provenance
+
+Keep the input product filename, TIC ID, sector, and pipeline with each validation result. For a candidate that appears in multiple sectors, keep its per-sector results separately identifiable before aggregating scores.
+
+## Units in exported measurements
+
+When preparing comparison tables, label periods in days and durations in hours or days explicitly. Include the time reference for epochs, for example BTJD where the source uses it, and distinguish fractional depth from depth in parts per million.

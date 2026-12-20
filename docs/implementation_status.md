@@ -58,3 +58,11 @@
 - **Independent Cohort Blocker:** An independent, blinded ground-truth exoplanet cohort outside the TOI follow-up program is currently unavailable in the offline environment. In adherence to scientific anti-hallucination standards, no synthetic cohorts were fabricated.
 - **Docker Container Resource Requirements:** Official NASA ExoMiner Docker container requires significant host RAM ($\ge 16$ GB) and cannot run if Docker is stopped. When container execution is unavailable, ASTROVET falls back cleanly to the published SPOC catalog reference.
 - **Human Review Safeguard:** ASTROVET is a candidate-prioritization aid for human review. High scores are **not** planet confirmations, and human vetting remains mandatory.
+
+## Dashboard smoke check
+
+Start the dashboard and upload a known-good light curve. Check that the candidate identifier, folded transit, and diagnostic report are available. Run the CLI on the same input and record any differences in diagnostics or model configuration.
+
+## Comparing dashboard and CLI results
+
+Use the same input file, checkpoint, and candidate metadata for both runs. Compare numerical diagnostics field by field and record any difference with its units and tolerance. Check the evidence report before treating differences in labels or rounding as model changes.

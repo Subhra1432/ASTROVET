@@ -144,3 +144,11 @@ Status: VALID - Suitable for transit vetting.
 - **E Label Scope:** The label `E` from the Astronet-Triage dataset represents periodic eclipsing signals, which include transiting exoplanets as well as eclipsing binaries. It is not a confirmed exoplanet label.
 - **Model Decoupling:** The catalog tabular classifier (`tce_e_vs_bj_classifier.joblib`) is strictly decoupled from the hybrid fusion inference path. Attempting to use the catalog classifier as a candidate vetting model triggers an explicit `ValueError`.
 - **Preservation of Raw Physics:** Transit depths, durations, and shapes are never clipped or artificially flattened by detrending algorithms.
+
+## Isolating upload failures
+
+If a report fails, retry with one known-good SPOC or QLP light curve. Record the FITS filename, pipeline, sector, and the first error shown. If the known-good file succeeds, compare the two inputs before changing model settings.
+
+## Reviewing cadence retention
+
+Compare the raw and usable cadence counts in the validation output. If cleaning removes many samples, inspect whether the remaining observations still cover the expected transit windows. Record large gaps or missing windows before interpreting a weak signal.

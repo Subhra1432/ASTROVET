@@ -36,3 +36,11 @@ All candidate records originating from the same host star (identified by `tic_id
 - Test: 15%
 
 Never partition across observing sectors or candidate numbers for the same target star.
+
+## Unresolved dispositions
+
+Keep the recorded disposition and its source together. If sources disagree, retain the disagreement for review under the policy above. Use diagnostic flags to prioritize manual review and record the evidence behind any label change.
+
+## Reporting results by disposition group
+
+Report sample counts for the disposition groups used in each evaluation. Record how unresolved or missing labels were handled. If examples were excluded, report their count so readers can reconstruct the denominator.
