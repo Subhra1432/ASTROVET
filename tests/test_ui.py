@@ -345,6 +345,23 @@ class TestDashboardUI(unittest.TestCase):
         err = json.loads(ctx.exception.read().decode("utf-8"))
         self.assertIn("Arbitrary server file paths are not permitted", err["error"])
 
+    def test_api_evaluation_and_reports_endpoints(self):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/evaluation") as resp:
+            self.assertEqual(resp.status, 200)
+            eval_data = json.loads(resp.read().decode("utf-8"))
+        self.assertIn("models", eval_data)
+        self.assertGreaterEqual(len(eval_data["models"]), 2)
+        fusion = eval_data["models"][0]
+        self.assertEqual(fusion["id"], "fusion_ssl_physics")
+        self.assertFalse(eval_data["availability_notes"]["epoch_logs"]["available"])
+        self.assertTrue(eval_data["robustness"]["injection_recovery"]["available"])
+
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/reports") as resp:
+            self.assertEqual(resp.status, 200)
+            reports_data = json.loads(resp.read().decode("utf-8"))
+        self.assertIn("candidate_reports", reports_data)
+        self.assertIn("research_figures", reports_data)
+
 
 if __name__ == "__main__":
     unittest.main()

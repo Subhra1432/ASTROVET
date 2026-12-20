@@ -44,16 +44,41 @@ def main():
     d=np.load(a.features,allow_pickle=False);sp=json.loads(a.splits.read_text(encoding='utf-8'));mask=np.isin(d['hosts'],sp['test']['hosts'])
     if not np.array_equal(mask,np.isin(d['row_ids'],sp['test']['row_ids'])):raise ValueError('Test split mismatch')
     model=AstrovetFusionModel.load(a.model);y=d['y'][mask];prob=model.calibrator.calibrate_batch(model.classifier.predict_proba(model.feature_scaler.transform(d['X'][mask]))[:,1])
-    thresholds=np.linspace(.05,.95,91);metrics={k:[] for k in ('precision','recall','f1')}
-    for t in thresholds:
-        pred=prob>=t
-        for key,fn in [('precision',precision_score),('recall',recall_score),('f1',f1_score)]:metrics[key].append(fn(y,pred,zero_division=0))
-    fig,ax=plt.subplots(figsize=(7,4.5),constrained_layout=True)
-    colors={'precision':'#ba5b24','recall':'#245b8f','f1':'#39805a'}
-    for key in metrics:ax.plot(thresholds,metrics[key],lw=2,label=key.title(),color=colors[key])
-    ax.axvline(.5,ls='--',color='.4',lw=1,label='Reported operating point (0.50)');ax.set(xlim=(0,1),ylim=(0,1.02),xlabel='Decision threshold',ylabel='Metric',title='Precision, recall, and F1 for CP/KP across thresholds');ax.grid(alpha=.2);ax.legend(frameon=False,ncol=2,loc='upper center')
-    fig.text(.5,-.015,'Same held-out TOI test set; CP/KP = confirmed/known planet, FP/FA = false positive/alarm. Descriptive sweep only.',ha='center',fontsize=8)
-    save(fig,'threshold_tradeoff')
+    thresholds = np.union1d(prob, [0.0, 0.50, 1.0])
+    metrics = {name: [] for name in ('precision', 'recall', 'f1')}
+    for threshold in thresholds:
+        predicted = prob >= threshold
+        metrics['precision'].append(precision_score(y, predicted) if predicted.any() else np.nan)
+        metrics['recall'].append(recall_score(y, predicted, zero_division=0))
+        metrics['f1'].append(f1_score(y, predicted, zero_division=0))
+
+    last_threshold = float(prob.max())
+    flagged_at_end = int(np.count_nonzero(prob >= last_threshold))
+    fig, ax = plt.subplots(figsize=(7, 4.65))
+    fig.subplots_adjust(left=.10, right=.98, bottom=.26, top=.81)
+    colors = {'precision': '#ba5b24', 'recall': '#245b8f', 'f1': '#39805a'}
+    if last_threshold < 1:
+        ax.axvspan(last_threshold, 1, color='#e8ebef', zorder=0)
+    for name, values in metrics.items():
+        ax.step(thresholds, values, where='pre', lw=1.8,
+                label='F1' if name == 'f1' else name.capitalize(), color=colors[name])
+    last_index = np.searchsorted(thresholds, last_threshold)
+    ax.plot(last_threshold, metrics['precision'][last_index], 'o',
+            color=colors['precision'], markersize=4)
+    ax.axvline(.50, ls='--', color='.4', lw=1, label='Operating point (0.50)')
+    ax.set(xlim=(0, 1), ylim=(0, 1.04), xlabel='Decision threshold', ylabel='Metric')
+    ax.grid(alpha=.2)
+    fig.suptitle('Precision, recall, and F1 across decision thresholds', y=.974, fontsize=12)
+    ax.legend(frameon=False, ncol=4, loc='lower center', bbox_to_anchor=(.5, 1.015), fontsize=9)
+    fig.text(.10, .102,
+             f'Final precision point: {flagged_at_end} flagged out of {len(y)} held-out candidates.',
+             fontsize=8.5)
+    if last_threshold < 1:
+        fig.text(.10, .064, 'Gray region: zero candidates flagged, so precision is undefined.',
+                 fontsize=8.5)
+    fig.text(.10, .026, 'Selected TOI test set. Positive class: confirmed or known planets (CP/KP).',
+             fontsize=8.5)
+    save(fig, 'threshold_tradeoff')
     # 3: counts and row-normalized error profile at the fixed operating point.
     pred=prob>=.5; cm=confusion_matrix(y,pred,labels=[0,1]); row_total=cm.sum(axis=1,keepdims=True)
     row_pct=np.divide(cm,row_total,out=np.zeros_like(cm,dtype=float),where=row_total>0)
