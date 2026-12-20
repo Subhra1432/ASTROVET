@@ -27,7 +27,21 @@ from uuid import uuid4
 from astrovet.baseline.adapter import ExoMinerBaselineAdapter
 from astrovet.explain.report import vet_and_generate_report
 from astrovet.explain.pixel_preview import get_tess_cutout, render_tess_pixel_preview
-from astrovet.explain.groq_explainer import generate_groq_explanation
+from astrovet.explain.groq_explainer import generate_groq_explanation, answer_groq_project_question
+from astrovet.explain.plots import generate_fit_residuals_plot, generate_session_cohort_plot
+from astrovet.ui.evaluation_api import build_evaluation_payload, build_reports_index, evaluate_uploaded_dataset, render_live_eval_chart_png
+
+
+def _safe_round(value: Any, ndigits: int) -> Optional[float]:
+    if value is None:
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num):
+        return None
+    return round(num, ndigits)
 from astrovet.ids import parse_candidate_string, make_canonical_candidate_id, resolve_candidate_identity
 from astrovet.lightcurves.validator import (
     store_uploaded_lightcurve,
@@ -92,6 +106,7 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             if index_file.is_file():
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 with open(index_file, "rb") as f:
                     self.wfile.write(f.read())
@@ -106,6 +121,11 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             if report_file != report_root and report_root not in report_file.parents:
                 self.send_error(404, "Artifact file not found")
                 return
+            if not report_file.is_file() and rel_path.startswith("research_figures/"):
+                canonical_fig_root = (PROJECT_ROOT / "artifacts" / "reports" / "research_figures").resolve()
+                fallback_file = (PROJECT_ROOT / "artifacts" / "reports" / rel_path).resolve()
+                if (fallback_file == canonical_fig_root or canonical_fig_root in fallback_file.parents) and fallback_file.is_file():
+                    report_file = fallback_file
             if report_file.is_file():
                 mime, _ = mimetypes.guess_type(str(report_file))
                 self.send_response(200)
@@ -115,6 +135,27 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                     self.wfile.write(f.read())
             else:
                 self.send_error(404, "Artifact file not found")
+            return
+
+        elif path == "/api/evaluation":
+            self._send_json_success(build_evaluation_payload(self.report_root, PROJECT_ROOT))
+            return
+
+        elif path == "/api/reports":
+            self._send_json_success(build_reports_index(self.report_root, PROJECT_ROOT))
+            return
+
+        elif path == "/api/live_eval_chart":
+            query = parse_qs(parsed_url.query)
+            chart_type = query.get("type", ["session_overview"])[0]
+            cid = query.get("candidate_id", [None])[0]
+            png_bytes = render_live_eval_chart_png(chart_type, self.report_root, PROJECT_ROOT, candidate_id=cid)
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(png_bytes)))
+            self.end_headers()
+            self.wfile.write(png_bytes)
             return
 
         elif path == "/api/vet":
@@ -389,6 +430,150 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 self._send_json_error(500, f"Vetting Pipeline Failure on uploaded file: {e}")
             return
 
+        elif path == "/api/evaluate_dataset":
+            content_length_header = self.headers.get("Content-Length")
+            if not content_length_header:
+                self._send_json_error(411, "Content-Length header required.")
+                return
+            try:
+                content_length = int(content_length_header)
+            except ValueError:
+                self._send_json_error(400, "Invalid Content-Length header.")
+                return
+            if content_length <= 0 or content_length > 60 * 1024 * 1024:
+                self._send_json_error(400, "Dataset payload must be between 1 byte and 60 MB.")
+                return
+            content_type = self.headers.get("Content-Type", "")
+            if not content_type.startswith("multipart/form-data"):
+                self._send_json_error(400, "multipart/form-data required.")
+                return
+            try:
+                raw_body = self.rfile.read(content_length)
+                header_lines = f"Content-Type: {content_type}\r\n\r\n".encode("utf-8")
+                msg = email.message_from_bytes(header_lines + raw_body, policy=email_default_policy)
+                if not msg.is_multipart():
+                    self._send_json_error(400, "Malformed multipart form-data payload.")
+                    return
+                file_bytes: Optional[bytes] = None
+                filename = "uploaded_dataset.csv"
+                thresh_str = "0.5"
+                for part in msg.iter_parts():
+                    name = part.get_param("name", header="content-disposition")
+                    fn = part.get_filename()
+                    payload = part.get_payload(decode=True)
+                    if name == "file" or fn:
+                        file_bytes = payload
+                        if fn:
+                            filename = fn
+                    elif name == "threshold" and payload:
+                        thresh_str = payload.decode("utf-8", errors="ignore").strip() or "0.5"
+            except Exception as e:
+                self._send_json_error(400, f"Malformed upload: {e}")
+                return
+            if not file_bytes:
+                self._send_json_error(400, "Missing 'file' field with a .csv or .npz dataset.")
+                return
+            try:
+                threshold = float(thresh_str)
+            except ValueError:
+                threshold = 0.5
+            try:
+                result = evaluate_uploaded_dataset(
+                    file_bytes=file_bytes,
+                    filename=filename,
+                    report_root=self.report_root,
+                    project_root=PROJECT_ROOT,
+                    threshold=threshold,
+                )
+                self._send_json_success(result)
+            except ValueError as e:
+                self._send_json_error(400, str(e))
+            except Exception as e:
+                self._send_json_error(500, f"Dataset evaluation failed: {e}")
+            return
+
+        elif path == "/api/groq_key":
+            content_length_header = self.headers.get("Content-Length")
+            if not content_length_header:
+                self._send_json_error(411, "Content-Length header required.")
+                return
+            try:
+                content_length = int(content_length_header)
+                if content_length <= 0 or content_length > 4096:
+                    self._send_json_error(400, "Invalid payload size.")
+                    return
+                req_data = json.loads(self.rfile.read(content_length).decode("utf-8"))
+            except Exception:
+                self._send_json_error(400, "Invalid JSON payload.")
+                return
+            api_key = str((req_data or {}).get("api_key", "")).strip()
+            if api_key:
+                os.environ["GROQ_API_KEY"] = api_key
+                self._send_json_success({"configured": True, "status": "GROQ_API_KEY saved in local server memory for this session."})
+            else:
+                os.environ.pop("GROQ_API_KEY", None)
+                self._send_json_success({"configured": False, "status": "Groq API key cleared. Groq explanation is off."})
+            return
+
+        elif path == "/api/groq_explain":
+            content_length_header = self.headers.get("Content-Length")
+            if not content_length_header:
+                self._send_json_error(411, "Content-Length header required.")
+                return
+            try:
+                content_length = int(content_length_header)
+                if content_length <= 0 or content_length > 65536:
+                    self._send_json_error(400, "Invalid payload size.")
+                    return
+                req_data = json.loads(self.rfile.read(content_length).decode("utf-8"))
+            except Exception:
+                self._send_json_error(400, "Invalid JSON payload.")
+                return
+            summary_payload = (req_data or {}).get("summary") or (req_data or {}).get("candidate") or {}
+            if not isinstance(summary_payload, dict) or not summary_payload:
+                self._send_json_error(400, "Candidate summary object is required.")
+                return
+            explanation, status_msg = generate_groq_explanation(summary_payload)
+            self._send_json_success({"groq_explanation": explanation, "groq_explanation_status": status_msg})
+            return
+
+        elif path == "/api/chat":
+            content_length_header = self.headers.get("Content-Length")
+            if not content_length_header:
+                self._send_json_error(411, "Content-Length header required.")
+                return
+            try:
+                content_length = int(content_length_header)
+            except ValueError:
+                self._send_json_error(400, "Invalid Content-Length header.")
+                return
+            if content_length <= 0 or content_length > 524288:
+                self._send_json_error(400, "Chat request payload size must be between 1 and 524288 bytes.")
+                return
+            try:
+                req_data = json.loads(self.rfile.read(content_length).decode("utf-8"))
+            except Exception:
+                self._send_json_error(400, "Invalid JSON payload.")
+                return
+            if not isinstance(req_data, dict):
+                self._send_json_error(400, "JSON object payload expected.")
+                return
+            question = str(req_data.get("question", "")).strip()
+            if not question:
+                self._send_json_error(400, "Question cannot be empty.")
+                return
+            context = req_data.get("context") if isinstance(req_data.get("context"), dict) else (
+                req_data.get("candidate") if isinstance(req_data.get("candidate"), dict) else None
+            )
+            history = req_data.get("history") if isinstance(req_data.get("history"), list) else None
+            answer, status_msg = answer_groq_project_question(
+                question=question,
+                context_summary=context,
+                history=history,
+            )
+            self._send_json_success({"answer": answer, "status": status_msg})
+            return
+
         else:
             self.send_error(404, "Endpoint not found")
 
@@ -456,37 +641,6 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
         pdiag = pred.physics_diagnostics
         pgram = getattr(pred, "periodogram_diagnostics", None) or pdiag.periodogram_summary or {}
 
-        # Groq is an optional explanation layer. Send only coarse, identifier-free
-        # review facts; the scientific score and triage decision remain local.
-        groq_explanation = None
-        if is_synthetic:
-            groq_explanation_status = "AI explanation is disabled for synthetic data."
-        else:
-            physics = pdiag.model_dump()
-            groq_summary = {
-                "review_decision": pred.triage_state.value,
-                "score_type": str(pred.score_type),
-                "calibration_available": bool(pred.is_calibrated),
-                "uncertainty_available": pred.predictive_uncertainty is not None,
-                "uncertainty_level": (
-                    "higher" if pred.predictive_uncertainty is not None and pred.predictive_uncertainty >= 0.3
-                    else "lower" if pred.predictive_uncertainty is not None
-                    else "not available"
-                ),
-                "ssl_representation_available": bool(pdiag.modality_availability.get("ssl_representation", False)),
-                "bls_available": bool(pgram.get("bls", {}).get("is_available", False)),
-                "tls_available": bool(pgram.get("tls", {}).get("is_available", False)),
-                "period_searches_agree": bool(pgram.get("period_agreement", False)),
-                "odd_even_consistent": physics.get("odd_even_consistent"),
-                "secondary_eclipse_detected": physics.get("secondary_eclipse_detected"),
-                "review_flags": [str(reason)[:120] for reason in (pred.reason_codes or [])[:10]],
-            }
-            try:
-                groq_explanation, groq_explanation_status = generate_groq_explanation(groq_summary)
-            except Exception:
-                # Optional AI failures must never fail the science workflow.
-                groq_explanation_status = "AI explanation unavailable. ASTROVET's result is unchanged."
-
         pixel_image_url = None
         pixel_image_message = "Pixel image has not been loaded."
         candidate = res["candidate"]
@@ -509,11 +663,107 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             cadence_label = "quality-clear frames" if pixel_info["used_quality_clear"] else "available frames"
             pixel_image_message = (
                 f"TESS pixel view: median of {pixel_info['cadences_used']:,} {cadence_label}, "
-                f"{pixel_info['pixel_shape'][1]} Ã— {pixel_info['pixel_shape'][0]} pixels."
+                f"{pixel_info['pixel_shape'][1]} × {pixel_info['pixel_shape'][0]} pixels."
             )
         except Exception as exc:
             print(f"[ASTROVET] TESS pixel preview unavailable: {exc}")
             pixel_image_message = "No matching TESS pixel image could be loaded. The light-curve result is still available."
+
+        # Groq is an optional explanation layer. Send only identifier-free
+        # review facts and measured diagnostics; scores and triage remain local.
+        groq_explanation = None
+        if is_synthetic:
+            groq_explanation_status = "AI explanation is disabled for synthetic data."
+        else:
+            physics = pdiag.model_dump()
+            bls_info = pgram.get("bls", {})
+            tls_info = pgram.get("tls", {})
+            top_clues = []
+            if isinstance(pred.explanation, dict) and pred.explanation.get("top_contributions"):
+                for item in pred.explanation["top_contributions"][:4]:
+                    top_clues.append({
+                        "feature": str(item.get("feature", "")),
+                        "direction": "higher" if float(item.get("logit_contribution", 0.0)) >= 0 else "lower",
+                    })
+            groq_summary = {
+                "review_decision": pred.triage_state.value,
+                "score_type": str(pred.score_type),
+                "astrovet_score_pct": _safe_round(pred.astrovet_raw_score * 100.0, 1) if pred.astrovet_raw_score is not None else None,
+                "calibrated_comparison_pct": _safe_round(pred.calibrated_planet_like_probability * 100.0, 1) if pred.calibrated_planet_like_probability is not None else None,
+                "nasa_exominer_pct": _safe_round(pred.baseline_score * 100.0, 1) if pred.baseline_score is not None else None,
+                "calibration_available": bool(pred.is_calibrated),
+                "uncertainty_level": (
+                    "higher" if pred.predictive_uncertainty is not None and pred.predictive_uncertainty >= 0.3
+                    else "lower" if pred.predictive_uncertainty is not None
+                    else "not available"
+                ),
+                "ssl_representation_available": bool(pdiag.modality_availability.get("ssl_representation", False)),
+                "top_model_clues": top_clues,
+                "dip_measurements": {
+                    "depth_ppm": _safe_round(physics.get("transit_depth_fitted_ppm"), 2),
+                    "duration_hours": _safe_round(physics.get("transit_duration_fitted_hours"), 3),
+                    "fit_chi2_reduced": _safe_round(physics.get("fit_chi2_reduced"), 3),
+                    "odd_even_diff_ppm": _safe_round(physics.get("odd_even_depth_diff_ppm"), 2),
+                    "odd_even_consistent": physics.get("odd_even_consistent"),
+                    "secondary_depth_ppm": _safe_round(physics.get("secondary_depth_ppm"), 2),
+                    "secondary_eclipse_detected": physics.get("secondary_eclipse_detected"),
+                },
+                "period_search": {
+                    "bls_period_days": _safe_round(bls_info.get("best_period_days"), 4) if bls_info.get("is_available") else None,
+                    "bls_snr": _safe_round(bls_info.get("peak_snr"), 2) if bls_info.get("is_available") else None,
+                    "tls_period_days": _safe_round(tls_info.get("best_period_days"), 4) if tls_info.get("is_available") else None,
+                    "tls_sde": _safe_round(tls_info.get("sde"), 2) if tls_info.get("is_available") else None,
+                    "period_searches_agree": bool(pgram.get("period_agreement", False)),
+                },
+                "pixel_preview_available": pixel_image_url is not None,
+                "review_flags": [str(reason)[:120] for reason in (pred.reason_codes or [])[:10]],
+            }
+            try:
+                groq_explanation, groq_explanation_status = generate_groq_explanation(groq_summary)
+            except Exception:
+                # Optional AI failures must never fail the science workflow.
+                groq_explanation_status = "AI explanation unavailable. ASTROVET's result is unchanged."
+
+        panel_files = {
+            "diag_full_series": f"{pred.candidate_id}_panel_1_timeseries.png",
+            "diag_folded_transit": f"{pred.candidate_id}_panel_2_folded.png",
+            "diag_periodogram": f"{pred.candidate_id}_panel_3_periodogram.png",
+            "diag_tls_profile": f"{pred.candidate_id}_panel_4_tls.png",
+            "diag_odd_even": f"{pred.candidate_id}_panel_5_odd_even.png",
+            "diag_secondary": f"{pred.candidate_id}_panel_6_secondary.png",
+        }
+        panel_urls = {
+            key: f"{artifact_prefix}/{fname}"
+            for key, fname in panel_files.items()
+            if (run_directory / fname).is_file()
+        }
+
+        chart_data = res.get("chart_data", {})
+        fit_residuals_url: Optional[str] = None
+        cohort_context_url: Optional[str] = None
+        try:
+            fit_path = run_directory / f"{pred.candidate_id}_fit_residuals.png"
+            if generate_fit_residuals_plot(pred.candidate_id, chart_data.get("folded_primary") or {}, fit_path):
+                fit_residuals_url = f"{artifact_prefix}/{pred.candidate_id}_fit_residuals.png"
+            session_log = self.report_root / "_session_runs.json"
+            try:
+                existing_runs = json.loads(session_log.read_text(encoding="utf-8")) if session_log.is_file() else []
+            except Exception:
+                existing_runs = []
+            if not isinstance(existing_runs, list):
+                existing_runs = []
+            existing_runs.append({
+                "candidate_id": pred.candidate_id,
+                "astrovet_raw_score": pred.astrovet_raw_score,
+                "transit_snr": pdiag.transit_snr,
+            })
+            existing_runs = existing_runs[-25:]
+            session_log.write_text(json.dumps(existing_runs), encoding="utf-8")
+            coh_path = run_directory / f"{pred.candidate_id}_cohort_context.png"
+            if generate_session_cohort_plot(pred.candidate_id, existing_runs, coh_path):
+                cohort_context_url = f"{artifact_prefix}/{pred.candidate_id}_cohort_context.png"
+        except Exception:
+            pass
 
         return {
             "candidate_id": pred.candidate_id,
@@ -543,6 +793,16 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             "pixel_image_url": pixel_image_url,
             "pixel_image_message": pixel_image_message,
             "plot_url": f"{artifact_prefix}/{pred.candidate_id}_diagnostics.png",
+            "panel_urls": panel_urls,
+            "fit_residuals_url": fit_residuals_url,
+            "cohort_context_url": cohort_context_url,
+            "chart_data": chart_data,
+            "ephemeris": {
+                "period_days": res["candidate"].ephemeris.period_days if res.get("candidate") else None,
+                "epoch_bjd_tdb": res["candidate"].ephemeris.epoch_bjd_tdb if res.get("candidate") else None,
+                "duration_hours": res["candidate"].ephemeris.duration_hours if res.get("candidate") else None,
+                "transit_depth_ppm": res["candidate"].ephemeris.transit_depth_ppm if res.get("candidate") else None,
+            },
             "report_url": f"{artifact_prefix}/{pred.candidate_id}_report.md",
             "diagnostics": pred.physics_diagnostics.model_dump(),
             "periodogram": {

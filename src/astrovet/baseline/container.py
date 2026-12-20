@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import csv
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -111,8 +112,18 @@ class ExoMinerContainerRunner:
         tic_id, planet_num, sector = parse_candidate_string(candidate_id)
 
         work_path = Path(work_dir) if work_dir else Path("data/container_runs") / candidate_id
-        in_dir = work_path / "input"
-        out_dir = work_path / "output"
+        resolved_work = work_path.resolve()
+        # Docker Desktop on macOS cannot truncate/overwrite existing files on
+        # external exFAT volumes under /Volumes/; stage mounts in /tmp when needed.
+        staging_root: Optional[Path] = None
+        if str(resolved_work).startswith("/Volumes/"):
+            staging_root = Path(tempfile.mkdtemp(prefix="astrovet_exominer_"))
+            mount_root = staging_root
+        else:
+            mount_root = work_path
+
+        in_dir = mount_root / "input"
+        out_dir = mount_root / "output"
         in_dir.mkdir(parents=True, exist_ok=True)
         out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -321,3 +332,17 @@ class ExoMinerContainerRunner:
                 is_synthetic=False,
                 raw_output={"exception": str(e)},
             )
+        finally:
+            if staging_root is not None:
+                try:
+                    if out_dir.exists():
+                        dest_out = work_path / "output"
+                        dest_out.mkdir(parents=True, exist_ok=True)
+                        for item in out_dir.iterdir():
+                            target = dest_out / item.name
+                            if item.is_dir():
+                                shutil.copytree(item, target, dirs_exist_ok=True)
+                            elif item.is_file():
+                                shutil.copy2(item, target)
+                finally:
+                    shutil.rmtree(staging_root, ignore_errors=True)
