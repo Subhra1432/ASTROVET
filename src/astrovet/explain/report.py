@@ -236,7 +236,7 @@ def vet_and_generate_report(
     from astrovet.baseline.adapter import ExoMinerBaselineAdapter
     from astrovet.ssl.encoder import LightCurvePCAPrototypeEncoder
     from astrovet.models.fusion import AstrovetFusionModel
-    from astrovet.explain.plots import generate_candidate_diagnostic_plot, generate_lightcurve_explainer_plot
+    from astrovet.explain.plots import generate_candidate_diagnostic_plot, generate_lightcurve_explainer_plot, build_diagnostic_chart_data
     from astrovet.schemas.candidate import CandidateRecord, Ephemeris
     from astrovet.baseline.adapter import find_default_catalog_path
 
@@ -598,6 +598,20 @@ def vet_and_generate_report(
         "plot_file": plot_file,
         "lightcurve_plot_file": lightcurve_plot_file,
         "periodogram_results": periodogram_res,
+        "chart_data": build_diagnostic_chart_data(
+            time=norm_lc.time,
+            flux_cleaned=norm_lc.flux_detrended,
+            flux_raw=clean_f,
+            primary_zoom=primary_zoom,
+            fit_res=fit_res,
+            odd_zoom=odd_zoom,
+            even_zoom=even_zoom,
+            full_orbit=full_orbit,
+            periodogram_results=periodogram_res,
+            candidate_period=resolved_period,
+            odd_even_diff_ppm=phys_diag.odd_even_depth_diff_ppm,
+            secondary_depth_ppm=phys_diag.secondary_depth_ppm,
+        ),
     }
 
 # Backward compatibility alias
