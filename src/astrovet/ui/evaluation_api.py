@@ -57,6 +57,7 @@ def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str,
     inj_rec = _read_json(base_dir / "injection_recovery_paired_v2.json")
     learning_curve = _read_json(base_dir / "research_figures" / "training_data_learning_curve.json")
     perf_summary = _read_json(base_dir / "research_figures" / "astrovet_model_performance.json")
+    ssl_ablation = _read_json(project_root / "docs" / "ssl_ablation_comparison.json")
 
     # Build injection-recovery period & duration breakdowns from saved trials
     inj_payload: Optional[Dict[str, Any]] = None
@@ -204,6 +205,7 @@ def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str,
 
     return {
         "models": models,
+        "ssl_ablation": ssl_ablation,
         "robustness": {
             "injection_recovery": inj_payload,
             "exominer_comparison": {

@@ -1411,6 +1411,9 @@
         <button class="nav-item" type="button" data-page="methodology">
           <span class="nav-label">8. How it works</span>
         </button>
+        <button class="nav-item" type="button" data-page="evaluation">
+          <span class="nav-label">9. Model test demo</span>
+        </button>
       </nav>
 
       <button class="nav-item" type="button" data-page="home"><span class="nav-label">Home</span></button><div class="sidebar-footer">
@@ -1911,6 +1914,7 @@
               <button class="pill-tab" type="button" data-eval-tab="classification">Classification</button>
               <button class="pill-tab" type="button" data-eval-tab="fit">Transit Fit Diagnostics</button>
               <button class="pill-tab" type="button" data-eval-tab="training">Training &amp; Learning Curve</button>
+              <button class="pill-tab" type="button" data-eval-tab="ssl">What SSL Adds</button>
               <button class="pill-tab" type="button" data-eval-tab="robustness">Robustness &amp; Comparison</button>
             </div>
 
@@ -2312,6 +2316,7 @@
         reports: "6. Reports",
         chat: "7. AI Chat",
         methodology: "8. How it works",
+        evaluation: "9. Model test demo",
       };
 
       const SEARCH_INDEX = [
@@ -2335,6 +2340,7 @@
         { label: "Print, PDF, Markdown, JSON, CSV & PNG Downloads", page: "reports", targetId: "repActiveDownloads", tag: "Reports" },
         { label: "Groq AI Summary & Q&A", page: "chat", targetId: "groqSummaryBlock", tag: "AI Chat" },
         { label: "Units, Limitations & Glossary (BTJD, ppm, SDE)", page: "methodology", targetId: "page-methodology", tag: "Methodology" },
+        { label: "Physics versus SSL model test demo", page: "evaluation", targetId: "evalSectionTabs", tag: "Model tests" },
       ];
 
       const $ = (id) => document.getElementById(id);
@@ -2375,6 +2381,12 @@
         }
         if (validPage === "processing" && state.lastResult) {
           renderProcessingReport(state.lastResult);
+        }
+        if (validPage === "evaluation") {
+          state.activeEvalTab = "ssl";
+          $("evalSectionTabs")?.querySelectorAll(".pill-tab").forEach((button) => button.classList.toggle("active", button.dataset.evalTab === "ssl"));
+          if (state.evalData) renderEvaluationStage();
+          else loadEvaluationData();
         }
         if (validPage === "reports") {
           renderReportsHub(state.lastResult);
@@ -4015,6 +4027,32 @@
 
         // Locate primary held-out test run for current model
         const testRun = model.runs.find((r) => r.split === "held_out_test") || run;
+
+        if (tab === "ssl") {
+          const ab = ed.ssl_ablation;
+          if (!ab || model.id !== "fusion_ssl_physics") {
+            stage.innerHTML = `<div class="card"><h2 class="card-title">SSL comparison unavailable</h2><p>This comparison applies to the selected TOI fusion model. Its saved feature evaluation must be available to show results.</p></div>`;
+            return;
+          }
+          const labels = { physics_only: "Physics measurements only", ssl_only: "SSL pattern features only", physics_plus_ssl: "Physics and SSL together" };
+          const rows = ["physics_only", "ssl_only", "physics_plus_ssl"];
+          const diff = ab.paired_differences?.physics_plus_ssl_minus_physics_only;
+          stage.innerHTML = `<div class="card">
+            <div class="card-header"><div><h2 class="card-title">What does SSL add?</h2><p class="lesson-intro">This is a comparison of three models trained and tested on the same groups of stars. SSL means the software learned pattern features from light curves without planet labels. Physics measurements describe things such as dip depth, duration, and signal strength.</p></div></div>
+            <div class="banner banner-info">Saved research comparison: ${esc(ab.test_events)} candidate events from ${esc(ab.test_hosts)} stars. This measures ranking of known candidates, not discovery from a new upload.</div>
+            <div style="background:#fff;color:#17233d;border-radius:18px;padding:22px;margin-top:16px;border:1px solid #cbd5e1;">
+              <h3 style="margin:0 0 8px;">Average precision on the held-out test set</h3>
+              <p style="margin:0 0 18px;line-height:1.6;">A higher value means planet-labeled candidates tend to appear nearer the top of the review list. The positive-label share in this selected test group is ${(100 * ab.test_positive_prevalence).toFixed(1)}%, so results should be read for this group only.</p>
+              ${rows.map(key => { const g = ab.groups[key]; const pct = (100 * g.test_average_precision).toFixed(1); return `<div style="margin:14px 0;"><div style="display:flex;justify-content:space-between;gap:12px;font-weight:700;"><span>${esc(labels[key])}</span><span>${pct}%</span></div><div role="img" aria-label="${esc(labels[key])}: ${pct} percent average precision" style="height:18px;background:#e8eef8;border-radius:10px;margin-top:7px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:${key === "physics_plus_ssl" ? "#0e9f85" : key === "ssl_only" ? "#3978d5" : "#8b6bd5"};border-radius:10px;"></div></div></div>`; }).join("")}
+            </div>
+            <div class="grid-2" style="margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));">
+              <div class="card"><h3 class="card-title">What changed?</h3><p>Using physics and SSL together improved average precision by ${(100 * diff.point_difference).toFixed(1)} percentage points compared with physics alone. The paired star-level uncertainty interval runs from ${(100 * diff.host_bootstrap_95_interval[0]).toFixed(1)} to ${(100 * diff.host_bootstrap_95_interval[1]).toFixed(1)} points.</p></div>
+              <div class="card"><h3 class="card-title">What can we conclude?</h3><p>SSL features helped rank candidates in this saved selected-TOI test. This does not prove the software will find a planet in a new light curve. The upload-to-result workflow and other TESS groups still need separate tests.</p></div>
+            </div>
+            <p class="lesson-intro" style="margin-top:14px;">Each model used the same host-separated train, validation, and test partitions. Its settings were chosen on validation data. The bars show test ranking without probability calibration or a decision threshold.</p>
+          </div>`;
+          return;
+        }
 
         if (tab === "overview") {
           const tsNow = Date.now();

@@ -1,0 +1,55 @@
+{
+  "created_utc": "2026-12-22T19:27:21.511750+00:00",
+  "scope": "Exploratory selected-TOI feature ablation on the existing host-disjoint test partition; no external validation.",
+  "selection": "C selected by validation average precision independently for each feature group; test predictions not used for fitting or selection.",
+  "calibration": "No calibration or decision threshold compared; ranking metrics use raw classifier scores.",
+  "input_sha256": {
+    "features": "aaf4cc1ba6adec55f7864b6df354add6704e28663c5064a2b8e24fe9b9c18fa9",
+    "splits": "d2021930694a4e75626813f4aed8800b3c49b0029581411bb4f4d7c358dd4b5f",
+    "audit": "a34cd654b09fc9afcb3d0d67bb2ecf494aedcce4a7165e4b44f91c25538569b5"
+  },
+  "test_events": 263,
+  "test_hosts": 258,
+  "test_positive_prevalence": 0.5817490494296578,
+  "groups": {
+    "physics_only": {
+      "feature_count": 11,
+      "selected_C": 10.0,
+      "validation_average_precision": 0.7925576348554513,
+      "test_average_precision": 0.7696192315337795,
+      "test_roc_auc": 0.6942959001782532
+    },
+    "ssl_only": {
+      "feature_count": 16,
+      "selected_C": 10.0,
+      "validation_average_precision": 0.7994833591947906,
+      "test_average_precision": 0.8028358009879204,
+      "test_roc_auc": 0.7655377302436126
+    },
+    "physics_plus_ssl": {
+      "feature_count": 27,
+      "selected_C": 10.0,
+      "validation_average_precision": 0.8134597801666887,
+      "test_average_precision": 0.8251277055205908,
+      "test_roc_auc": 0.7767676767676768
+    }
+  },
+  "paired_differences": {
+    "physics_plus_ssl_minus_physics_only": {
+      "point_difference": 0.055508473986811246,
+      "host_bootstrap_95_interval": [
+        0.007726404470605686,
+        0.10512792383771748
+      ],
+      "valid_resamples": 1000
+    },
+    "physics_plus_ssl_minus_ssl_only": {
+      "point_difference": 0.02229190453267038,
+      "host_bootstrap_95_interval": [
+        -0.01649905418424772,
+        0.062436988578607654
+      ],
+      "valid_resamples": 1000
+    }
+  }
+}
