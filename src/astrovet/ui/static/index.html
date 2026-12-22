@@ -1004,25 +1004,37 @@
     /* Confusion Matrix */
     .cm-grid {
       display: grid;
-      grid-template-columns: 110px repeat(2, minmax(110px, 1fr));
-      gap: 6px;
-      max-width: 440px;
+      grid-template-columns: minmax(150px, 1fr) repeat(2, minmax(150px, 1.6fr));
+      gap: 10px;
+      width: 100%;
+      margin: 16px 0;
     }
 
     .cm-cell {
-      padding: 12px;
+      padding: 18px 12px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       text-align: center;
+      background: #fff;
+      color: #17233d;
     }
 
     .cm-head {
-      font-size: 11px;
+      font-size: 13px;
       color: var(--text-secondary);
       font-weight: 600;
       display: flex;
       align-items: center;
       justify-content: center;
+    }
+    .cm-cell strong { display:block;font-size:26px;line-height:1.2; }
+    .cm-cell span { display:block;font-size:12px;line-height:1.4;margin-top:5px; }
+    .cm-cell small { display:block;font-size:11px;margin-top:4px;color:#475569; }
+    @media (max-width: 600px) {
+      .cm-grid { grid-template-columns: minmax(95px,1fr) repeat(2,minmax(95px,1fr));gap:5px; }
+      .cm-cell { padding:10px 5px; }
+      .cm-head { font-size:11px; }
+      .cm-cell strong { font-size:20px; }
     }
 
     /* Modal */
@@ -2966,7 +2978,7 @@
         if (title.includes("cutout") || title.includes("pixel")) return "Horizontal axis: camera pixel column. Vertical axis: camera pixel row. Each colored square is one camera pixel; its color shows median recorded light, as explained by the color bar. A cyan outline, when present, marks an extraction region. This is a star-field map, not an image of a planet.";
         if (title.includes("combined")) return "This sheet contains several small graphs with different horizontal and vertical axes. Read each panel title, axis labels and legend separately before comparing them. The panels show time series, transit shapes, period searches and checks for alternative explanations.";
         if (title.includes("contribution")) return "Each row names a model input. The horizontal bar starts at the center line. A bar to the right raises the model's raw score; a bar to the left lowers it. Bar length shows the size of the contribution. The numbers are changes to the model's internal logit, not probabilities or direct physical measurements.";
-        if (title.includes("confusion matrix")) return "Rows show the real class in the test data and columns show the model's predicted class. Each square contains a count or percentage. Read across one row to see how often that real class was classified correctly or incorrectly; check whether the panel uses counts or row percentages.";
+        if (title.includes("confusion matrix") || title.includes("correct and incorrect predictions")) return "Rows show the recorded label; columns show what the model predicted. FP/FA means a recorded false alarm and CP/KP means a recorded known planet. A green diagonal cell is correct. The upper-right cell is a false alarm flagged planet-like; the lower-left cell is a known planet missed. Percentages are within each recorded-label row. These results use a selected TOI test group and a stated decision threshold, so they do not confirm a new planet.";
         if (title.includes("threshold")) return "Horizontal axis: the decision cutoff used to call a signal planet-like. Vertical axis: evaluation scores such as precision, recall and F1, each from 0 to 1. Read the legend to match line colors. Moving the cutoff changes the balance between catching real examples and making false alarms.";
         if (title.includes("learning curve")) return "Horizontal axis: number of labeled training examples or hosts. Vertical axes: model evaluation scores, such as average precision, ROC-AUC, accuracy or balanced accuracy. Read each small panel's own label and legend. A flat line means adding more examples did not clearly improve that measured score in this test.";
         if (title.includes("confidence interval")) return "Compare each metric's central estimate with its uncertainty interval. A wider interval means the result is less precise across the sampled test hosts. Read the horizontal or vertical metric axis and its 0-to-1 scale; the interval is not a guarantee for a new star.";
@@ -4141,7 +4153,7 @@
             stage.innerHTML = `
               <div class="card">
                 <div class="card-header"><h2 class="card-title">Confusion Matrix at Threshold 0.50 (Held-Out Test)</h2></div>
-                ${renderConfusionMatrixHtml(cm)}
+                ${renderConfusionMatrixHtml(cm, {legacy:true, threshold:0.5})}
               </div>
               <div id="legacySubgroupHost"></div>
             `;
@@ -4179,7 +4191,7 @@
             </div>
             <div class="card">
               <div class="card-header">
-                <h2 class="card-title">Confusion Matrix (Raw &amp; Row-Normalized)</h2>
+                <h2 class="card-title">What the model got right and wrong</h2>
                 <div style="display:flex;align-items:center;gap:8px;">
                   <label for="cmThreshSel" style="font-size:12px;color:var(--text-secondary);">Threshold:</label>
                   <select id="cmThreshSel" class="input-control" style="width:auto;">
@@ -4187,7 +4199,7 @@
                   </select>
                 </div>
               </div>
-              ${renderConfusionMatrixHtml(cm)}
+              ${renderConfusionMatrixHtml(cm, {threshold:Number(selRow?.threshold ?? 0.5), events:testRun.sample_counts?.events, hosts:testRun.sample_counts?.hosts})}
             </div>
             <div id="evalThreshChartHost"></div>
             <div id="evalSubgroupChartHost"></div>
@@ -4350,34 +4362,39 @@
         }
       }
 
-      function renderConfusionMatrixHtml(cm) {
+      function renderConfusionMatrixHtml(cm, options = {}) {
         const tn = cm[0][0], fp = cm[0][1], fn = cm[1][0], tp = cm[1][1];
         const negTot = Math.max(1, tn + fp);
         const posTot = Math.max(1, fn + tp);
+        const legacy = Boolean(options.legacy);
+        const negative = legacy ? "B/J class" : "False alarm (FP/FA)";
+        const positive = legacy ? "E class" : "Known planet (CP/KP)";
+        const predictedNegative = legacy ? "Predicted B/J" : "Predicted false alarm";
+        const predictedPositive = legacy ? "Predicted E" : "Predicted planet-like";
+        const threshold = Number(options.threshold ?? 0.5).toFixed(2);
+        const count = tn + fp + fn + tp;
         return `
-          <div class="cm-grid">
-            <div class="cm-head"></div>
-            <div class="cm-head">Pred Negative (0)</div>
-            <div class="cm-head">Pred Positive (1)</div>
-            <div class="cm-head">True Negative (0)</div>
-            <div class="cm-cell" style="background:var(--ok-soft);">
-              <div style="font-size:18px;font-weight:700;font-family:var(--font-mono);">${tn}</div>
-              <div style="font-size:11px;color:var(--text-secondary);">${((tn / negTot) * 100).toFixed(1)}% row</div>
+          <p class="lesson-intro">This table compares the recorded label (rows) with the model's prediction (columns) for ${count} saved test candidates${options.hosts ? ` from ${esc(options.hosts)} stars` : ""}. The decision threshold is ${threshold}. Green cells are matches; red cells need review. Each percentage uses the total in its own row.</p>
+          <div class="cm-grid" role="table" aria-label="Confusion matrix at threshold ${threshold}">
+            <div class="cm-head" role="columnheader">Recorded label ↓<br>Model prediction →</div>
+            <div class="cm-head" role="columnheader">${predictedNegative}</div>
+            <div class="cm-head" role="columnheader">${predictedPositive}</div>
+            <div class="cm-head" role="rowheader">Actual ${negative}<br>(${tn + fp} candidates)</div>
+            <div class="cm-cell" role="cell" style="border-color:#10b981;">
+              <strong>${tn}</strong><span>Correctly identified</span><small>${((tn / negTot) * 100).toFixed(1)}% of this row</small>
             </div>
-            <div class="cm-cell" style="background:var(--bad-soft);">
-              <div style="font-size:18px;font-weight:700;font-family:var(--font-mono);">${fp}</div>
-              <div style="font-size:11px;color:var(--text-secondary);">${((fp / negTot) * 100).toFixed(1)}% row</div>
+            <div class="cm-cell" role="cell" style="border-color:#f87171;">
+              <strong>${fp}</strong><span>${legacy ? "B/J predicted E" : "False alarm flagged planet-like"}</span><small>${((fp / negTot) * 100).toFixed(1)}% of this row</small>
             </div>
-            <div class="cm-head">True Positive (1)</div>
-            <div class="cm-cell" style="background:var(--bad-soft);">
-              <div style="font-size:18px;font-weight:700;font-family:var(--font-mono);">${fn}</div>
-              <div style="font-size:11px;color:var(--text-secondary);">${((fn / posTot) * 100).toFixed(1)}% row</div>
+            <div class="cm-head" role="rowheader">Actual ${positive}<br>(${fn + tp} candidates)</div>
+            <div class="cm-cell" role="cell" style="border-color:#f87171;">
+              <strong>${fn}</strong><span>${legacy ? "E predicted B/J" : "Known planet missed"}</span><small>${((fn / posTot) * 100).toFixed(1)}% of this row</small>
             </div>
-            <div class="cm-cell" style="background:var(--ok-soft);">
-              <div style="font-size:18px;font-weight:700;font-family:var(--font-mono);">${tp}</div>
-              <div style="font-size:11px;color:var(--text-secondary);">${((tp / posTot) * 100).toFixed(1)}% row</div>
+            <div class="cm-cell" role="cell" style="border-color:#10b981;">
+              <strong>${tp}</strong><span>Correctly identified</span><small>${((tp / posTot) * 100).toFixed(1)}% of this row</small>
             </div>
           </div>
+          <p class="lesson-intro">${legacy ? "The E and B/J labels describe signal types in the legacy catalog; E does not mean a confirmed planet." : "This is a selected TOI follow-up test set. The matrix shows how the model handled known examples; it does not confirm a new planet or predict results for all TESS stars."}</p>
         `;
       }
 

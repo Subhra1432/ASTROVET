@@ -82,18 +82,18 @@ def main():
     # 3: counts and row-normalized error profile at the fixed operating point.
     pred=prob>=.5; cm=confusion_matrix(y,pred,labels=[0,1]); row_total=cm.sum(axis=1,keepdims=True)
     row_pct=np.divide(cm,row_total,out=np.zeros_like(cm,dtype=float),where=row_total>0)
-    fig,axs=plt.subplots(1,2,figsize=(8.4,4.2),constrained_layout=True)
-    labels=['FP/FA','CP/KP']
+    fig,axs=plt.subplots(1,2,figsize=(10.8,5.1),constrained_layout=True)
+    labels=['False alarm\n(FP/FA)','Known planet\n(CP/KP)']
     for ax,values,title in zip(axs,[cm,row_pct],['Counts','Share within reference class']):
         vmax=max(1,int(cm.max())) if title=='Counts' else 1
         ax.imshow(values,cmap='Blues',vmin=0,vmax=vmax)
-        ax.set(xticks=[0,1],yticks=[0,1],xticklabels=labels,yticklabels=labels,xlabel='Predicted label',ylabel='Reference label',title=title)
+        ax.set(xticks=[0,1],yticks=[0,1],xticklabels=['Predicted false alarm','Predicted planet-like'],yticklabels=labels,xlabel='Model prediction',ylabel='Recorded label',title=title)
         ax.tick_params(axis='x',labelrotation=0)
         for i in range(2):
             for j in range(2):
-                label=f'{cm[i,j]}\n{row_pct[i,j]:.1%}' if title=='Counts' else f'{row_pct[i,j]:.1%}'
+                label=f'{cm[i,j]} candidates\n{row_pct[i,j]:.1%} of row' if title=='Counts' else f'{row_pct[i,j]:.1%} of row'
                 ax.text(j,i,label,ha='center',va='center',color='white' if values[i,j]>(np.max(values)*.55) else 'black',fontsize=10)
-    fig.suptitle('Confusion matrix at fixed threshold 0.50\nCP/KP = confirmed/known planet; FP/FA = false positive/alarm',fontsize=12)
+    fig.suptitle(f'What the model got right and wrong | threshold 0.50\nSelected TOI follow-up test: {len(y)} candidates from {len(np.unique(d["hosts"][mask]))} stars; rows are recorded labels',fontsize=12)
     save(fig,'confusion_matrix_class_rates')
     inj=json.loads(a.injection_json.read_text(encoding='utf-8'));trials=inj['trials']
     # 3: detection fractions and depth retention by injected depth

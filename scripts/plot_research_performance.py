@@ -78,9 +78,9 @@ def main():
     ax=axs[0,1]; ax.plot(recall,precision,color='#ba5b24',lw=2,label=f'Average precision = {average_precision_score(y,probs):.3f} [{metrics["pr_auc"]["lower_95"]:.3f}, {metrics["pr_auc"]["upper_95"]:.3f}]'); ax.axhline(y.mean(),ls='--',color='0.55',lw=1,label=f'CP/KP prevalence = {y.mean():.2f}'); ax.set(xlim=(0,1),ylim=(0,1.02),xlabel='Recall for CP/KP',ylabel='Precision for CP/KP',title='(b) Precision–recall'); ax.legend(frameon=False,loc='lower left',fontsize=8)
     ax=axs[1,0]; ax.plot([0,1],[0,1],'--',color='0.55',lw=1,label='Ideal calibration'); ax.errorbar(mean_pred,frac_pos,yerr=[frac_pos-cal_low,cal_high-frac_pos],fmt='o-',color='#39805a',lw=1.8,capsize=3,label='Frozen model; Wilson 95% intervals');
     ax.set(xlim=(0,1),ylim=(0,1),xlabel='Mean predicted probability for CP/KP',ylabel='Observed CP/KP fraction',title='(c) Calibration (8 bins; n=32–33 each)'); ax.legend(frameon=False,loc='upper left',fontsize=8)
-    ax=axs[1,1]; im=ax.imshow(cm,cmap='Blues'); ax.set(xticks=[0,1],yticks=[0,1],xticklabels=['FP/FA','CP/KP'],yticklabels=['FP/FA','CP/KP'],xlabel='Predicted class (threshold 0.50)',ylabel='Reference label',title=f'(d) Confusion matrix | Accuracy = {accuracy:.3f}; balanced accuracy = {bacc:.3f}');
+    ax=axs[1,1]; im=ax.imshow(cm,cmap='Blues'); ax.set(xticks=[0,1],yticks=[0,1],xticklabels=['False alarm','Planet-like'],yticklabels=['False alarm\n(FP/FA)','Known planet\n(CP/KP)'],xlabel='Model prediction (threshold 0.50)',ylabel='Recorded label',title=f'(d) Correct and incorrect predictions | Accuracy = {accuracy:.3f}');
     for i in range(2):
-      for j in range(2): ax.text(j,i,str(cm[i,j]),ha='center',va='center',color='white' if cm[i,j]>cm.max()/2 else 'black',fontsize=13)
+      for j in range(2): ax.text(j,i,f'{cm[i,j]}\n{cm[i,j]/cm[i].sum():.1%} of row',ha='center',va='center',color='white' if cm[i,j]>cm.max()/2 else 'black',fontsize=9)
     fig.suptitle(f'ASTROVET frozen-model performance | n={len(y)} events, {len(np.unique(data["hosts"][ix]))} host stars\nSelected TOI cohort; CP/KP (confirmed/known planet) vs FP/FA; threshold fixed at 0.50',fontsize=13)
     args.output_dir.mkdir(parents=True,exist_ok=True)
     fig.savefig(args.output_dir/'astrovet_model_performance.png',bbox_inches='tight')
