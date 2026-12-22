@@ -1,131 +1,88 @@
 # ASTROVET
 
-**Explainable, physics-informed TESS transit-candidate vetting and triage**
+**A review tool for possible planets in TESS light curves**
 
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
-[![NASA ExoMiner baseline](https://img.shields.io/badge/baseline-NASA%20ExoMiner%2B%2B-green.svg)](https://github.com/nasa/ExoMiner)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+ASTROVET studies how a star's brightness changes over time. It looks for repeating dips, checks common false alarms, and brings the evidence together in a dashboard and illustrated report. The result helps a person decide what to inspect next. It does not confirm a planet.
 
-ASTROVET is a candidate-prioritization and research tool for NASA TESS light curves. It processes Threshold-Crossing Events (TCEs) by combining transit period searches, physics-based diagnostics, self-supervised representations, and explainable evidence reports to help researchers prioritize candidates for human review.
+## Get started
 
----
-
-## Key Features
-
-- **Interactive Web Dashboard**: Upload `.fits` / `.fits.gz` light curves from TESS SPOC or QLP and get an instant vetting report.
-- **Dual Periodicity Search**: Automated Box Least Squares (BLS) and Transit Least Squares (TLS) to detect and cross-check periodic signals.
-- **Physics-Informed Diagnostics**: Checks for odd/even transit depth consistency, secondary eclipses, transit duration, and stellar density.
-- **TESS Pixel Cutouts**: Automatically fetches 11×11 pixel cutouts from MAST to check for target contamination or background eclipsing binaries.
-- **Plain-Language Explanations**: Optional AI summary via Groq to rephrase diagnostic findings without altering the underlying physics score.
-
----
-
-## Quickstart
-
-### 1. Installation
-
-Clone the repository and install dependencies:
+You need Python 3.10 or newer and a TESS SPOC or QLP light-curve file in `.fits` or `.fits.gz` format.
 
 ```bash
 git clone https://github.com/Subhra1432/ASTROVET.git
 cd ASTROVET
-pip install -e .
-```
-
-*(On Windows, you can use `py -3.11 -m pip install -e .`)*
-
-Verify your setup:
-```bash
+python -m pip install -e .
 python -m astrovet.cli doctor
-```
-
-### 2. Start the Web Dashboard
-
-Launch the local review interface:
-
-```bash
 python -m astrovet.cli ui --port 8080
 ```
 
-Open **[http://127.0.0.1:8080](http://127.0.0.1:8080)** in your browser and upload any TESS SPOC or QLP `.fits` light curve.
+On Windows, `py -3.11` can replace `python`. Open [http://127.0.0.1:8080](http://127.0.0.1:8080) after the server starts.
 
----
+## Use the dashboard
 
-## CLI Commands
+1. **Upload:** Choose a light-curve file. The page shows its name before you start.
+2. **Overview:** Read the candidate's period, dip depth, duration, scores, and warnings.
+3. **Explore the graphs:** Inspect the light curve, transit fit, period searches, odd/even comparison, secondary-eclipse check, and camera cutout. Each graph explains its axes and symbols.
+4. **Understand the score:** See which features raised or lowered ASTROVET's model score.
+5. **How data is studied:** Follow the processing stages and data-quality checks.
+6. **Reports:** Preview and download the illustrated PDF, graphs, and data.
+7. **AI Chat:** Optionally ask Groq about a graph, table, or candidate result.
+8. **How it works:** Read the methods, units, and limits behind the checks.
 
-ASTROVET includes a full command-line suite:
+Completed runs are stored locally under `artifacts/reports/`. Reopen them from **Saved Runs** without processing the file again. Starting a new analysis clears the active dashboard view; earlier runs stay saved.
 
-- **Run Periodicity Search (BLS & TLS)**:
-  ```bash
-  python -m astrovet.cli periodogram search --fits-file path/to/lightcurve.fits
-  ```
+## Understand the result
 
-- **Generate Full Vetting Evidence Report**:
-  ```bash
-  python -m astrovet.cli explain --candidate-id 390651552-1-S23 --fits-file path/to/lightcurve.fits --output-dir artifacts/reports
-  ```
+| Item | Meaning |
+| --- | --- |
+| Orbit period | Time between predicted dips, in days. BLS and TLS search for repeating patterns independently. |
+| Transit depth | Amount of light lost during the dip. `ppm` means parts per million. |
+| Transit duration | Length of the fitted dip, in hours. |
+| Odd/even and secondary checks | Clues that a signal might come from an eclipsing star rather than a planet. |
+| ASTROVET pattern score | A 0–100 follow-up ranking, **not** the chance that a planet exists. |
+| Selected-TOI follow-up score | A calibrated score for a selected follow-up group, when available. It does not apply to every star. |
+| NASA ExoMiner++ score | An independent reference when a catalog or container result is available. |
 
-- **Fetch TESS Light Curves from MAST**:
-  ```bash
-  python -m astrovet.cli data fetch --tic 390651552 --sector 23 --output-dir data/raw/mast
-  ```
+No single score, graph, or camera cutout confirms a planet. Review measurements, warnings, the input file's origin, and independent evidence together.
 
----
+## Reports and files
 
-## Optional: Groq AI Explanations
+Each completed run has its own directory under `artifacts/reports/`. The dashboard creates an illustrated PDF after a run and offers PNG graphs, a Markdown report, a processing report, and data exports. Older saved reports have PDF downloads too; those PDFs can include only diagrams retained with the report.
 
-The dashboard can rephrase vetting metrics into plain-language summaries using Groq. Set your API key in your terminal before launching:
+The `data/` directory holds local inputs, uploads, fixtures, and caches. Generated reports, uploads, and caches are excluded from Git. When sharing a result, keep the original FITS file and record its TIC ID, sector, and source product so someone else can repeat the review.
+
+## Optional Groq explanations
+
+Groq can provide longer explanations of graphs and tables. The dashboard works without it. Enter a Groq API key in **AI Chat**; the key stays in the local server's memory for that session. Or set it before starting the server:
+
+```powershell
+$env:GROQ_API_KEY = "your-key"
+```
+
+On Linux or macOS, use `export GROQ_API_KEY="your-key"`. Groq requests send the question and selected candidate identifiers and measurement summaries. They do **not** upload the raw FITS file. AI explanations may be wrong and do not change ASTROVET's scores or review status.
+
+## Command-line examples
 
 ```bash
-# Windows (PowerShell)
-$env:GROQ_API_KEY = "your-groq-api-key"
+# Search for a repeating period.
+python -m astrovet.cli periodogram search --fits-file path/to/lightcurve.fits
 
-# Linux / macOS
-export GROQ_API_KEY="your-groq-api-key"
+# Create a candidate evidence report.
+python -m astrovet.cli explain --candidate-id 390651552-1-S23 --fits-file path/to/lightcurve.fits --output-dir artifacts/reports
+
+# Fetch an observed TESS light curve from MAST.
+python -m astrovet.cli data fetch --tic 390651552 --sector 23 --output-dir data/raw/mast
 ```
 
-*(Note: Groq only receives metric summaries; raw FITS data and target IDs remain local).*
-
----
-
-## Repository Structure
-
-```text
-src/astrovet/        Core algorithms (BLS/TLS, physics diagnostics, models, UI)
-data/                Local datasets, uploads, and pixel cutout cache (ignored by Git)
-artifacts/           Generated candidate vetting reports and diagnostic plots
-docs/                Technical documentation and model cards
-tests/               Automated test suite
-```
-
----
-
-## NASA ExoMiner++ Baseline
-
-ASTROVET integrates with NASA's official ExoMiner++ baseline (pinned to release tag `v1.0.0`):
-- **Catalog Reference (Default)**: Automatically queries the published NASA SPOC 2-minute S1–S67 reference table for the target candidate.
-- **Container Inference (Optional)**: If Docker or Podman is active and sufficient memory ($\ge 16$ GB) is available, ASTROVET can run the official NASA container pipeline directly. If container execution cannot complete, the dashboard cleanly reports the runtime limitation and displays the reference catalog score.
-
----
+Run `python -m astrovet.cli --help` for all commands. To run tests, install development dependencies with `python -m pip install -e ".[dev]"`, then run `python -m pytest -q`.
 
 ## Documentation
 
-- [Upload Workflow Guide](docs/upload_workflow.md)
-- [Validation Results & Experimental Evidence](docs/validation_results.md)
-- [Model Card & Target Metrics](docs/model_card.md)
-- [Implementation Status & Performance](docs/implementation_status.md)
-- [Disposition Label Policy](docs/label_policy.md)
+- [Upload workflow](docs/upload_workflow.md)
+- [Data dictionary](docs/data_dictionary.md)
+- [Model card](docs/model_card.md)
+- [Validation results](docs/validation_results.md)
+- [Implementation status](docs/implementation_status.md)
+- [Label policy](docs/label_policy.md)
 
----
-
-## Scientific Disclaimer
-
-ASTROVET is a candidate-prioritization and triage aid for human review. A high model score is **not** a planet confirmation or statistical validation. A low model score is **not** proof of absence. Independent follow-up and expert review remain necessary.
-
-## First-run review checklist
-
-Run the doctor command, then open the dashboard and upload a supported TESS light curve. Record the TIC ID, sector, and input product before comparing runs. Review the folded transit and diagnostic flags alongside model scores.
-
-## Sharing a candidate review
-
-Attach the vetting evidence report and identify the exact input light curve. Include the selected period, any plausible aliases, and the diagnostic flags that prompted follow-up so a second reviewer can reproduce the decision.
+ASTROVET is a research triage aid. Independent follow-up and expert assessment are needed before any planet confirmation.
