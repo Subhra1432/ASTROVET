@@ -1,8 +1,10 @@
-model_type: unsupervised_pca_prototype
+model_type: self_supervised_neural_encoder
+architecture: two_layer_mlp_encoder_decoder
+training_objectives: [masked_reconstruction, augmented_view_consistency]
 embedding_dim: 16
 random_seed: 42
 mask_fraction: 0.15
 noise_sigma: 0.0001
 pretraining_cohort: training_partition_only
 inductive_split_enforced: true
-full_self_supervised_training: future_work
+data_source: real_tess_fits

@@ -4,7 +4,7 @@ This research cohort is follow-up selected. Calibrated outputs are cohort scores
 not population-wide planet probabilities.
 """
 from __future__ import annotations
-import argparse, hashlib, json, re, sys
+import argparse, hashlib, itertools, json, re, sys
 from pathlib import Path
 from datetime import datetime, timezone
 import numpy as np
@@ -19,6 +19,30 @@ def sha256(path: Path) -> str:
     with path.open('rb') as f:
         for block in iter(lambda:f.read(1024*1024), b''): h.update(block)
     return h.hexdigest()
+
+
+def verify_ssl_host_partition(encoder, split_manifest: Path, split: dict) -> None:
+    """Reject checkpoints whose recorded input hosts cannot be proved train-only."""
+    required = {"train", "validation", "calibration", "test"}
+    if set(split) != required:
+        raise ValueError(f"Expected host partitions {sorted(required)}; got {sorted(split)}")
+    host_sets = {name: {int(host) for host in ids} for name, ids in split.items()}
+    if any(not hosts for hosts in host_sets.values()):
+        raise ValueError("Every host partition must contain at least one host")
+    for left, right in itertools.combinations(required, 2):
+        if host_sets[left] & host_sets[right]:
+            raise ValueError(f"Host overlap between {left} and {right}")
+    provenance = getattr(encoder, "provenance", {}) or {}
+    if provenance.get("training_host_split_manifest_sha256") != sha256(split_manifest):
+        raise ValueError("SSL checkpoint was not trained against this exact host split manifest")
+    if provenance.get("data_source") != "REAL_TESS_FITS" or provenance.get("input_mode") != "directory":
+        raise ValueError("SSL checkpoint must come from a train-host-filtered FITS directory")
+    used = [item for item in provenance.get("files_metadata", []) if item.get("views_extracted", 0) > 0]
+    if not used or len(used) != provenance.get("num_light_curve_files_used"):
+        raise ValueError("SSL checkpoint lacks a complete list of used FITS hosts")
+    for item in used:
+        if item.get("tic_id") is None or int(item["tic_id"]) not in host_sets["train"]:
+            raise ValueError(f"SSL checkpoint contains a non-training or unknown host: {item.get('tic_id')}")
 
 
 def main():
@@ -52,6 +76,7 @@ def main():
     encoder=SelfSupervisedTransitEncoder.load_checkpoint(args.ssl_checkpoint)
     if not encoder.is_fitted or str(getattr(encoder,'data_source','')).upper()=='SYNTHETIC_DEMO':
         raise ValueError('A fitted real-data SSL checkpoint is required.')
+    verify_ssl_host_partition(encoder, args.split_manifest, split)
     fusion=AstrovetFusionModel()
     rows=[]; failures=[]
     limit=args.max_events if args.max_events>0 else len(cohort)
@@ -113,7 +138,7 @@ def main():
     test_ix=split_idx['test']; raw=clf.predict_proba(Xs[test_ix])[:,1]; calibrated=calibrator.calibrate_batch(raw)
     metrics={'test_events':int(len(test_ix)),'test_hosts':int(len(set(hosts[test_ix]))),'positive_prevalence':float(y[test_ix].mean()),'roc_auc_raw':float(roc_auc_score(y[test_ix],raw)),'pr_auc_raw':float(average_precision_score(y[test_ix],raw)),'raw_calibration':compute_calibration_metrics(y[test_ix],raw),'calibrated_calibration':compute_calibration_metrics(y[test_ix],calibrated),'threshold_0_5':{'precision':float(precision_score(y[test_ix],calibrated>=.5,zero_division=0)),'recall':float(recall_score(y[test_ix],calibrated>=.5,zero_division=0)),'f1':float(f1_score(y[test_ix],calibrated>=.5,zero_division=0)),'confusion_matrix':confusion_matrix(y[test_ix],calibrated>=.5).tolist()},'validation_pr_auc_for_selected_C':val_ap,'selected_C':best_C,'split_counts':{k:{'events':int(len(ix)),'hosts':int(len(set(hosts[ix]))),'positives':int(y[ix].sum()),'negatives':int(len(ix)-y[ix].sum())} for k,ix in split_idx.items()},'interpretation':'Selected-TOI-cohort calibrated planet-like score; not population calibrated and not a confirmation.'}
     model=AstrovetFusionModel(random_state=42);model.classifier=clf;model.feature_scaler=scaler;model.feature_names=names;model.calibrator=calibrator;model.is_fitted=True
-    model.provenance={'model_type':'ssl_physics_late_fusion_logistic','target_is_planet_identification':True,'label_mapping':{'CP/KP':1,'FP/FA':0,'PC/APC/UNSET':'excluded'},'training_cohort':'selected NASA Exoplanet Archive TOIs matched to MAST TESS TCE light curves','training_events':int(len(rows)),'training_hosts':int(len(set(hosts[split_idx['train']]))),'feature_names':names,'ssl_checkpoint_sha256':audit['ssl_checkpoint_sha256'],'cohort_sha256':audit['cohort_sha256'],'split_manifest':str(args.split_manifest.resolve()),'split_seed':42,'selected_C':best_C,'validation_pr_auc':val_ap,'calibration_scope':'Held-out calibration partition from selected TOI follow-up cohort only; do not interpret as population prevalence probability.','limitations':['Selected TOI follow-up sample; distribution shift likely.','Physics diagnostics are approximate screening measurements.','Baseline ExoMiner score omitted to keep inference independent of catalog lookup.','Human review remains required.']}
+    model.provenance={'model_type':'ssl_physics_late_fusion_logistic','target_is_planet_identification':True,'label_mapping':{'CP/KP':1,'FP/FA':0,'PC/APC/UNSET':'excluded'},'training_cohort':'selected NASA Exoplanet Archive TOIs matched to MAST TESS TCE light curves','training_events':int(len(split_idx['train'])),'total_feature_events':int(len(rows)),'training_hosts':int(len(set(hosts[split_idx['train']]))),'feature_names':names,'ssl_checkpoint_sha256':audit['ssl_checkpoint_sha256'],'cohort_sha256':audit['cohort_sha256'],'split_manifest':str(args.split_manifest.resolve()),'split_manifest_sha256':sha256(args.split_manifest),'split_seed':42,'selected_C':best_C,'validation_pr_auc':val_ap,'calibration_scope':'Held-out calibration partition from selected TOI follow-up cohort only; do not interpret as population prevalence probability.','limitations':['Selected TOI follow-up sample; distribution shift likely.','Physics diagnostics are approximate screening measurements.','Baseline ExoMiner score omitted to keep inference independent of catalog lookup.','Human review remains required.']}
     artifact=args.output_dir/'astrovet_ssl_physics_fusion_research.joblib';model.save(artifact)
     (args.output_dir/'astrovet_ssl_physics_fusion_evaluation.json').write_text(json.dumps(metrics,indent=2),encoding='utf-8')
     split_out={k:{'events':int(len(ix)),'hosts':sorted(map(int,set(hosts[ix]))),'row_ids':list(map(int,np.asarray([r['row'] for r in rows])[ix]))} for k,ix in split_idx.items()}
