@@ -16,6 +16,7 @@ Scientific safeguards & scope:
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Any
 import pandas as pd
@@ -31,7 +32,7 @@ EXOMINER_MODEL_NAME = "ExoMiner++ (TESS 2-min S1-S67)"
 
 def find_default_catalog_path(project_root: Optional[str | Path] = None) -> Optional[Path]:
     """Find ASTROVET-local or sibling upstream NASA ExoMiner prediction data."""
-    root = Path(project_root).resolve() if project_root else Path(__file__).resolve().parents[3]
+    root = Path(project_root).resolve() if project_root else Path(os.environ.get("ASTROVET_PROJECT_ROOT", Path(__file__).resolve().parents[3])).expanduser().resolve()
     filename = "exominer_vetting_tess-spoc-2-min-s1s67_dashtable_dvm-url_scoregt0.1.csv"
     candidates = (
         root / "data" / "catalogs" / "exominer_s1s67_catalog.csv",

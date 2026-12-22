@@ -65,7 +65,7 @@ def _safe_round(value: Any, ndigits: int) -> Optional[float]:
 
 
 UI_DIR = Path(__file__).parent / "static"
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+PROJECT_ROOT = Path(os.environ.get("ASTROVET_PROJECT_ROOT", Path(__file__).resolve().parent.parent.parent.parent)).expanduser().resolve()
 
 
 def resolve_ssl_checkpoint() -> Optional[Path]:

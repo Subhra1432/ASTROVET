@@ -265,7 +265,7 @@ def vet_and_generate_report(
             "Normal scientific workflows require a real catalog or container baseline."
         )
 
-    project_root = Path(__file__).resolve().parents[3]
+    project_root = Path(os.environ.get("ASTROVET_PROJECT_ROOT", Path(__file__).resolve().parents[3])).expanduser().resolve()
     if not Path(output_dir).is_absolute():
         output_dir = project_root / output_dir
 

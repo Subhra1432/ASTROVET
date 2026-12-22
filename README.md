@@ -18,6 +18,16 @@ python -m astrovet.cli ui --port 8080
 
 On Windows, `py -3.11` can replace `python`. Open [http://127.0.0.1:8080](http://127.0.0.1:8080) after the server starts.
 
+## Windows desktop app
+
+On Windows, build the desktop app from the project folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/build_windows_app.ps1
+```
+
+Open `dist/ASTROVET/ASTROVET.exe`. Keep the whole `dist/ASTROVET` folder together when copying the app to another Windows computer. The desktop window runs the same dashboard on a loopback address and chooses a free port, so the normal localhost server on port 8080 can run at the same time. The desktop app requires Microsoft Edge WebView2 Runtime. It stores saved runs and uploads in `%LOCALAPPDATA%\ASTROVET`; closing the window stops its private server. The regular `python -m astrovet.cli ui --port 8080` workflow remains available and keeps using the project folder for data.
+
 ## Use the dashboard
 
 1. **Upload:** Choose a light-curve file. The page shows its name before you start.
