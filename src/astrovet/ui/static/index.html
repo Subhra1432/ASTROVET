@@ -5,8 +5,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ASTROVET — Space Mission Control</title>
-  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-  <link rel="icon" type="image/png" sizes="512x512" href="/app-icon.png" />
+  <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2" />
+  <link rel="icon" type="image/png" sizes="512x512" href="/app-icon.png?v=2" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -1247,7 +1247,7 @@
     body { background-color: #17133c; background-image: radial-gradient(circle at 15% 15%, #7760be55, transparent 36%), radial-gradient(circle at 85% 70%, #226e8655, transparent 42%), radial-gradient(circle, #ffffff44 1px, transparent 1.8px); background-size: auto, auto, 47px 47px; }
     .sidebar { background: #201946; border-right: 2px solid #534781; }
     .sticky-header, .mobile-topbar { background: #211b48f5; border-bottom: 2px solid #534781; }
-    .brand-mark { background: #ffd277; color: #382151; border: 0; border-radius: 14px; width: 42px; height: 42px; transform: rotate(-7deg); box-shadow: 3px 4px 0 #110b2e; }
+    .brand-mark { background: transparent; border: 0; border-radius: 0; width: 42px; height: 42px; object-fit: contain; transform: none; box-shadow: none; }
     .brand-title { letter-spacing: .03em; }
     .nav-item { margin-bottom: 7px; border-radius: 16px; padding: 12px; }
     .nav-item .nav-label { display: block; }
@@ -1387,7 +1387,7 @@
     <aside id="appSidebar" class="sidebar" aria-label="Primary navigation">
       <div class="sidebar-header">
         <div class="brand-wrap">
-          <div class="brand-mark">AV</div>
+          <img class="brand-mark" src="/app-icon.png?v=2" alt="ASTROVET astronaut icon" />
           <div class="brand-text">
             <div class="brand-title">ASTROVET</div>
             <div class="brand-sub">Explore star light curves</div>

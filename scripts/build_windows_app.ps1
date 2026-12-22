@@ -22,4 +22,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows app build failed.' }
 
 & (Join-Path $root 'dist/ASTROVET/ASTROVET.exe') --smoke-test
 if ($LASTEXITCODE -ne 0) { throw 'Windows app smoke test failed.' }
-Write-Host 'Windows app ready: dist/ASTROVET/ASTROVET.exe'
+Copy-Item -LiteralPath (Join-Path $root 'dist/ASTROVET/ASTROVET.exe') -Destination (Join-Path $root 'dist/ASTROVET/ASTROVET-Desktop.exe') -Force
+Write-Host 'Windows app ready: dist/ASTROVET/ASTROVET-Desktop.exe'
