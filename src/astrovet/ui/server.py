@@ -128,6 +128,20 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 self.send_error(404, "Index file not found")
             return
 
+        elif path in ("/favicon.ico", "/app-icon.png"):
+            icon_file = UI_DIR / path.lstrip("/")
+            if not icon_file.is_file():
+                self.send_error(404, "Icon not found")
+                return
+            data = icon_file.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/x-icon" if path.endswith(".ico") else "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
         elif path.startswith("/artifacts/reports/"):
             rel_path = path[len("/artifacts/reports/"):]
             report_root = self.report_root

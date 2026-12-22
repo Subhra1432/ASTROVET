@@ -59,6 +59,9 @@ def main() -> None:
             with urlopen(url, timeout=15) as response:
                 if response.status != 200 or b"ASTROVET" not in response.read():
                     raise RuntimeError("Dashboard did not return its home page")
+            with urlopen(url + "favicon.ico", timeout=15) as response:
+                if response.status != 200 or response.headers.get_content_type() != "image/x-icon":
+                    raise RuntimeError("Dashboard did not return its favicon")
             print(f"Desktop server check passed: {url}")
             return
         import webview
