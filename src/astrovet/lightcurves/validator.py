@@ -33,7 +33,7 @@ MINIMUM_USABLE_CADENCES = 50
 def sanitize_filename(filename: str) -> str:
     """Sanitize filename to prevent directory traversal or filesystem injection."""
     # Strip any directory paths
-    base = Path(filename).name
+    base = Path(filename.replace("\\", "/")).name
     # Keep only alphanumeric, dots, hyphens, and underscores
     sanitized = re.sub(r"[^a-zA-Z0-9._-]", "_", base)
     # Remove leading dots or multiple consecutive dots
