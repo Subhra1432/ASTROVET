@@ -168,7 +168,8 @@ def main() -> None:
     (args.output_dir / "training_data_learning_curve.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "axes.titlesize": 10, "figure.dpi": 160, "savefig.dpi": 300, "axes.spines.top": False, "axes.spines.right": False})
-    fig, axes = plt.subplots(1, 3, figsize=(12.4, 4.5), constrained_layout=True)
+    fig, axes = plt.subplots(1, 3, figsize=(12.4, 4.5))
+    fig.subplots_adjust(left=.07, right=.98, bottom=.24, top=.75, wspace=.32)
     x_events = np.asarray([s["mean_training_events"] for s in summary])
 
     def paired_panel(ax, train_key, valid_key, title, ylabel):
@@ -177,7 +178,7 @@ def main() -> None:
             sd = np.asarray([s[key]["sd"] for s in summary])
             ax.plot(x_events, mean, marker="o", lw=1.8, ls=style, color=color, label=label)
             ax.fill_between(x_events, np.clip(mean - sd, 0, 1), np.clip(mean + sd, 0, 1), color=color, alpha=.14)
-        ax.set(xlabel="Labeled training events", ylabel=ylabel, title=title, ylim=(0, 1.02))
+        ax.set(xlabel="Labeled training events", ylabel=ylabel, title=title, ylim=(.55, .90))
         ax.grid(alpha=.2)
         ax.legend(frameon=False, fontsize=7)
 
@@ -188,17 +189,18 @@ def main() -> None:
         sd = np.asarray([s[key]["sd"] for s in summary])
         axes[2].plot(x_events, mean, marker="o", lw=1.8, color=color, label=label)
         axes[2].fill_between(x_events, np.clip(mean - sd, 0, 1), np.clip(mean + sd, 0, 1), color=color, alpha=.14)
-    axes[2].set(xlabel="Labeled training events", ylabel="Score at threshold 0.50", title="(c) Validation classification", ylim=(0, 1.02))
+    axes[2].set(xlabel="Labeled training events", ylabel="Score at threshold 0.50", title="(c) Validation classification", ylim=(.55, .75))
     axes[2].grid(alpha=.2)
     axes[2].legend(frameon=False, fontsize=7)
     for ax in axes:
-        ax.set_xticks(x_events, [f"{int(round(s['mean_training_events']))}\n({int(round(s['mean_training_hosts']))} hosts)" for s in summary])
+        ax.set_xticks(x_events, [str(int(round(s['mean_training_events']))) for s in summary])
+        ax.tick_params(axis='x', labelsize=8)
     fig.suptitle(
         f"ASTROVET labeled-data learning curve | {len(y_train)} train events from {len(train_hosts)} hosts\n"
         f"CP/KP vs FP/FA; fixed logistic C={c_value:g}; frozen SSL encoder",
         fontsize=12,
     )
-    fig.text(.5, -.015, "Shading = ±1 SD across host subsamples, not a confidence interval. Validation previously selected C; calibration and test partitions were not used.", ha="center", fontsize=8)
+    fig.text(.5, .035, "X axis = mean labeled events in each training subset (about 206, 413, 620, 827, and 1,033 hosts).\nShading = ±1 SD across host subsamples, not a confidence interval. Vertical axes are zoomed and do not start at zero.\nValidation previously selected C; calibration and test partitions were not used.", ha="center", fontsize=8)
     for ext in ("png", "pdf"):
         fig.savefig(args.output_dir / f"training_data_learning_curve.{ext}", bbox_inches="tight")
     plt.close(fig)

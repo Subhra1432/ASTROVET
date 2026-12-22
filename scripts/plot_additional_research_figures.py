@@ -27,7 +27,8 @@ def main():
         fig.savefig(a.output_dir/(name+'.png'),bbox_inches='tight');fig.savefig(a.output_dir/(name+'.pdf'),bbox_inches='tight');plt.close(fig)
     ev=json.loads(a.bootstrap_json.read_text(encoding='utf-8'))
     # 1: compact bootstrap interval forest plot, grouped by metric scale
-    fig,axs=plt.subplots(1,2,figsize=(10,5.3),constrained_layout=True)
+    fig,axs=plt.subplots(1,2,figsize=(12,5.8))
+    fig.subplots_adjust(left=.23,right=.96,bottom=.19,top=.75,wspace=.85)
     groups=[('Discrimination and classification', [('ROC-AUC','roc_auc'),('Average precision','pr_auc'),('Accuracy at 0.50','accuracy'),('Balanced accuracy at 0.50','balanced_accuracy'),('Precision for CP/KP at 0.50','precision'),('Recall for CP/KP at 0.50','recall'),('F1 for CP/KP at 0.50','f1')]),('Probability error', [('Brier score','brier_score'),('ECE*','expected_calibration_error')])]
     for ax,(title,items) in zip(axs,groups):
         yy=np.arange(len(items))[::-1]
@@ -38,7 +39,7 @@ def main():
             ax.text(min(max(hi,point)+.025,.98),y,f'{point:.3f} [{lo:.3f}, {hi:.3f}]',va='center',fontsize=8)
         ax.set_yticks(yy,[x[0] for x in items]);ax.set_xlim(0,1);ax.set_xlabel('Metric value');ax.set_title(title);ax.grid(axis='x',alpha=.2)
     fig.suptitle('Frozen-model performance with 95% host-bootstrap intervals\nSelected TOI test cohort; 263 events from 258 host stars; CP/KP vs FP/FA labels',fontsize=12)
-    fig.text(.5,-.015,'CP/KP = confirmed or known planet; FP/FA = false positive or false alarm. *ECE is finite-sample sensitive.',ha='center',fontsize=8)
+    fig.text(.5,.035,'CP/KP = confirmed or known planet; FP/FA = false positive or false alarm.\nDots are full-sample estimates; lines are bootstrap percentile intervals. ECE can be biased in small samples, so its dot may fall outside its interval.',ha='center',fontsize=8)
     save(fig,'model_metric_confidence_intervals')
     # 2: fixed evaluation set, sweep only for illustrating threshold trade-offs
     d=np.load(a.features,allow_pickle=False);sp=json.loads(a.splits.read_text(encoding='utf-8'));mask=np.isin(d['hosts'],sp['test']['hosts'])
