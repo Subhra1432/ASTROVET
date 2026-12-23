@@ -17,7 +17,7 @@ $assets = @(
     '--add-data', 'data/catalogs:astrovet_assets/data/catalogs',
     '--add-data', 'artifacts/reports/research_figures:astrovet_assets/artifacts/reports/research_figures'
 )
-python -m PyInstaller --noconfirm --clean --onedir --windowed --name ASTROVET --icon assets/astrovet.ico --paths src --collect-data astrovet.ui @assets desktop_launcher.py
+python -m PyInstaller --noconfirm --clean --onedir --windowed --name ASTROVET --icon assets/astrovet.ico --paths src --collect-data astrovet.ui --collect-submodules astroquery.mast --hidden-import astroquery.mast --hidden-import astroquery.mast.cutouts @assets desktop_launcher.py
 if ($LASTEXITCODE -ne 0) { throw 'Windows app build failed.' }
 
 & (Join-Path $root 'dist/ASTROVET/ASTROVET.exe') --smoke-test
