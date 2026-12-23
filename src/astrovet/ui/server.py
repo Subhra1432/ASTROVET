@@ -66,6 +66,7 @@ def _safe_round(value: Any, ndigits: int) -> Optional[float]:
 
 UI_DIR = Path(__file__).parent / "static"
 PROJECT_ROOT = Path(os.environ.get("ASTROVET_PROJECT_ROOT", Path(__file__).resolve().parent.parent.parent.parent)).expanduser().resolve()
+EVALUATION_ROOT = Path(os.environ.get("ASTROVET_EVALUATION_ROOT", PROJECT_ROOT)).resolve()
 
 
 def resolve_ssl_checkpoint() -> Optional[Path]:
@@ -149,9 +150,9 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             if report_file != report_root and report_root not in report_file.parents:
                 self.send_error(404, "Artifact file not found")
                 return
-            if not report_file.is_file() and rel_path.startswith("research_figures/"):
-                canonical_fig_root = (PROJECT_ROOT / "artifacts" / "reports" / "research_figures").resolve()
-                fallback_file = (PROJECT_ROOT / "artifacts" / "reports" / rel_path).resolve()
+            if rel_path.startswith("research_figures/") and (EVALUATION_ROOT != PROJECT_ROOT or not report_file.is_file()):
+                canonical_fig_root = (EVALUATION_ROOT / "artifacts" / "reports" / "research_figures").resolve()
+                fallback_file = (EVALUATION_ROOT / "artifacts" / "reports" / rel_path).resolve()
                 if (fallback_file == canonical_fig_root or canonical_fig_root in fallback_file.parents) and fallback_file.is_file():
                     report_file = fallback_file
             if report_file.is_file():
@@ -203,18 +204,22 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             return
 
         elif path == "/api/evaluation":
-            self._send_json_success(build_evaluation_payload(self.report_root, PROJECT_ROOT))
+            self._send_json_success(build_evaluation_payload(self.report_root, EVALUATION_ROOT))
             return
 
         elif path == "/api/reports":
-            self._send_json_success(build_reports_index(self.report_root, PROJECT_ROOT))
+            self._send_json_success(build_reports_index(self.report_root, EVALUATION_ROOT))
             return
 
         elif path == "/api/live_eval_chart":
             query = parse_qs(parsed_url.query)
             chart_type = query.get("type", ["session_overview"])[0]
             cid = query.get("candidate_id", [None])[0]
-            png_bytes = render_live_eval_chart_png(chart_type, self.report_root, PROJECT_ROOT, candidate_id=cid)
+            try:
+                png_bytes = render_live_eval_chart_png(chart_type, self.report_root, EVALUATION_ROOT, candidate_id=cid)
+            except (ValueError, KeyError, TypeError, IndexError):
+                self._send_json_error(404, "The saved measurements for this chart are missing or incomplete.")
+                return
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
             self.send_header("Cache-Control", "no-store")
@@ -246,6 +251,17 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             candidate_id = candidate_id_param.strip()
             fits_file_param = query.get("fits_file", [None])[0]
             fits_file = fits_file_param.strip() if fits_file_param and fits_file_param.strip() else None
+            retry_id = query.get("retry_run_id", [None])[0]
+            previous = {}
+            if retry_id:
+                try:
+                    previous = load_run(self.report_root, retry_id)
+                    fits_file = previous.get("fits_file_used")
+                    if previous.get("candidate_id") != candidate_id or not fits_file or not Path(fits_file).is_file():
+                        raise ValueError
+                except (ValueError, OSError):
+                    self._send_json_error(400, "The original file could not be found. Please upload it again.")
+                    return
             retrieve_mast = query.get("retrieve_mast", ["false"])[0].lower() in ["true", "1", "yes"]
             baseline_mode = query.get("baseline_mode", [os.environ.get("ASTROVET_BASELINE_MODE", "catalog")])[0]
             job_id = (query.get("job_id", [""])[0] or "").strip() or None
@@ -336,6 +352,20 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                     )
                     return
 
+            # A failed TLS search can affect the period, fit, score and reports.
+            # Retry the whole analysis from the original measurements in a new run.
+            retry_audit = None
+            if retry_id:
+                try:
+                    retry_audit = audit_lightcurve_fits(Path(fits_file))
+                except (ValueError, OSError):
+                    self._send_json_error(400, "Could not read the saved light curve. Please upload it again.")
+                    return
+                digest = (previous.get("upload_audit") or {}).get("sha256")
+                if digest and retry_audit["sha256"] != digest:
+                    self._send_json_error(400, "The saved file has changed. Please upload the original FITS file again.")
+                    return
+
             try:
                 payload = self._execute_vetting(
                     candidate_id=candidate_id,
@@ -348,7 +378,10 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                     job_id=job_id,
                 )
                 payload["input_size_bytes"] = Path(fits_file).stat().st_size
-                save_run(self.report_root, payload)
+                if retry_id:
+                    payload["upload_audit"] = retry_audit
+                    payload["retry_of"] = retry_id
+                save_run(self.report_root, payload, filename=previous.get("input_filename"))
                 try:
                     generate_saved_run_pdf(payload, self.report_root, PROJECT_ROOT / "artifacts" / "reports" / "research_figures" / "toi700d_reference_cutout.png")
                 except Exception as pdf_error:
@@ -576,7 +609,8 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             try:
                 threshold = float(thresh_str)
             except ValueError:
-                threshold = 0.5
+                self._send_json_error(400, "Enter a numeric threshold between 0.05 and 0.95.")
+                return
             try:
                 result = evaluate_uploaded_dataset(
                     file_bytes=file_bytes,
@@ -594,7 +628,7 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/run_live_proof":
             try:
-                proof = run_live_reproducibility_proof(PROJECT_ROOT, self.report_root)
+                proof = run_live_reproducibility_proof(PROJECT_ROOT, self.report_root, EVALUATION_ROOT)
                 self._send_json_success(proof)
             except Exception as e:
                 self._send_json_error(500, f"Live proof failed: {e}")
@@ -833,7 +867,7 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                     "bls_snr": _safe_round(bls_info.get("peak_snr"), 2) if bls_info.get("is_available") else None,
                     "tls_period_days": _safe_round(tls_info.get("best_period_days"), 4) if tls_info.get("is_available") else None,
                     "tls_sde": _safe_round(tls_info.get("sde"), 2) if tls_info.get("is_available") else None,
-                    "period_searches_agree": bool(pgram.get("period_agreement", False)),
+                    "period_searches_agree": pgram.get("period_agreement"),
                 },
                 "pixel_preview_available": pixel_image_url is not None,
                 "review_flags": [str(reason)[:120] for reason in (pred.reason_codes or [])[:10]],
@@ -931,7 +965,7 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
             "periodogram": {
                 "bls": pgram.get("bls", {"is_available": False, "reason": "BLS not executed"}),
                 "tls": pgram.get("tls", {"is_available": False, "reason": "TLS not executed"}),
-                "period_agreement": pgram.get("period_agreement", False),
+                "period_agreement": pgram.get("period_agreement"),
                 "period_agreement_diff_percent": pgram.get("period_agreement_diff_percent"),
             },
             "active_reasons": pred.reason_codes,

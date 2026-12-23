@@ -148,8 +148,10 @@ def generate_candidate_markdown_report(
         f"| **Odd/Even Mismatch** | Standard Screen | N/A | `{tls.get('odd_even_mismatch', 'N/A')}` |",
         f"| **Period Agreement** | Ground Truth | `{'MATCH (' + str(bls.get('period_diff_percent')) + '%)' if bls.get('is_period_match') else ('HARMONIC (' + str(bls.get('harmonic_relation')) + ')' if bls.get('is_harmonic') else ('DIFF ' + str(bls.get('period_diff_percent')) + '%' if bls.get('period_diff_percent') is not None else 'N/A'))}` | `{'MATCH (' + str(tls.get('period_diff_percent')) + '%)' if tls.get('is_period_match') else ('HARMONIC (' + str(tls.get('harmonic_relation')) + ')' if tls.get('is_harmonic') else ('DIFF ' + str(tls.get('period_diff_percent')) + '%' if tls.get('period_diff_percent') is not None else 'N/A'))}` |",
         "",
-        f"- **Cross-Algorithm (BLS vs TLS) Period Agreement:** `{'YES (AGREEMENT)' if pgram.get('period_agreement') else 'NO / UNTESTED'}` "
-        f"(Diff: `{pgram.get('period_agreement_diff_percent', 'N/A')}%`)",
+        ("- **BLS and TLS period comparison** requires results from both searches."
+         if pgram.get("period_agreement_diff_percent") is None else
+         f"- **BLS and TLS period comparison** — {'agreement' if pgram.get('period_agreement') else 'disagreement'} "
+         f"({pgram['period_agreement_diff_percent']}% difference)."),
         "",
         "## 5. Human-Review Evidence & Reason Codes",
         "",

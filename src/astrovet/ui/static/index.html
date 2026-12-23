@@ -1378,6 +1378,34 @@
     .quality-totals > div { padding:16px; border:1px solid var(--border); border-radius:14px; background:var(--bg-input); }
     .quality-totals strong { display:block; margin-top:8px; font-size:24px; color:#8ef0dd; }
     @media(max-width:650px) { #prQualityOverview { grid-template-columns:minmax(0,1fr); } .quality-totals { grid-template-columns:minmax(0,1fr); } }
+    #page-evaluation .page-header { align-items:center; }
+    #evalContent, #evalStage { min-width:0; }
+    #evalStage { container-type:inline-size; }
+    #evalStage .kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+    #evalStage .kpi-tile { padding:13px 16px; border-radius:15px; }
+    #evalStage .kpi-label { font-weight:700; letter-spacing:.03em; font-size:12px; }
+    #evalStage .kpi-value { color:#72efdf; font-size:clamp(19px,1.6vw,24px); line-height:1.3; }
+    #evalStage .metric-error .kpi-value { color:#ffda8e; }
+    #evalStage .kpi-sub { color:#d6d3ef; font-size:12px; }
+    #evalStage .metric-top { display:flex; align-items:baseline; justify-content:space-between; gap:4px 12px; flex-wrap:wrap; }
+    #evalStage .lesson-intro { font-size:14px; line-height:1.65; max-width:100%; }
+    #evalStage .chart-explain-strip, #evalStage .graph-ai-panel { line-height:1.6; }
+    #evalStage .eval-summary { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+    #evalStage .eval-summary h2 { margin:0 0 4px; font-size:18px; }
+    #evalStage .eval-summary p, #evalControls p { margin:0; color:var(--text-secondary); }
+    .eval-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    #evalControls select { max-width:100%; width:auto; min-width:0; }
+    #evalControls .eval-actions { justify-content:space-between; margin-bottom:12px; }
+    #evalProvenanceStrip { font-size:13px; line-height:1.6; }
+    #evalUpload summary { cursor:pointer; font-size:14px; font-weight:600; }
+    #evalUpload[open] summary { margin-bottom:10px; }
+    #liveProofResults { overflow-wrap:anywhere; }
+    #liveProofResults .grid-2:has(> :only-child) { grid-template-columns:minmax(0,1fr); }
+    @container (max-width:620px) {
+      #evalStage .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      #evalStage .kpi-tile { padding:12px; }
+      #evalStage .kpi-tile:last-child:nth-child(odd) { grid-column:1 / -1; }
+    }
   </style>
 </head>
 
@@ -1863,33 +1891,27 @@
         <section id="page-evaluation" class="page-section" aria-labelledby="evalPageTitle">
           <div class="page-header">
             <div>
-              <h1 id="evalPageTitle" class="page-title">Model Evaluation</h1>
+              <h1 id="evalPageTitle" class="page-title">9. Model test demo</h1>
               <p class="page-subtitle">
-                Dataset-level held-out test metrics, calibration, threshold trade-offs, learning curves, and
-                injection-recovery benchmarks loaded from saved artifacts.
+                See how well ASTROVET recognised signals from stars it had never trained on.
+                The saved tests work without a new upload.
               </p>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <button id="openLiveProofBtn" class="btn btn-primary btn-sm" type="button">Run Live Proof (Popup)</button>
-              <span class="pill-badge badge-info">Live server verification</span>
+              <button id="openLiveProofBtn" class="btn btn-primary" type="button">Verify fusion results</button>
             </div>
           </div>
 
-          <div id="evalLoadingBanner" class="banner banner-info">Loading saved evaluation artifacts...</div>
+          <div id="evalLoadingBanner" class="banner banner-info">Loading saved test results…</div>
           <div id="evalErrorBanner" class="banner banner-error hidden"></div>
 
           <div id="evalContent" class="hidden">
             <!-- Dynamic Dataset Evaluation Bar -->
-            <div class="card">
-              <div class="card-header" style="margin-bottom:8px;">
-                <div>
-                  <h2 class="card-title">Dynamic Dataset Evaluation (Optional)</h2>
-                  <div class="score-row-sub">Upload a labeled <code>.csv</code> or <code>.npz</code> dataset to compute
-                    live metrics and regenerate the 4-panel ROC / PR / Calibration / Confusion Matrix figure directly in
-                    the browser.</div>
-                </div>
-                <button id="evalResetSavedBtn" class="btn btn-sm hidden" type="button">Back to Saved Artifacts</button>
-              </div>
+            <details class="card" id="evalUpload">
+              <summary>Test your own dataset (optional)</summary>
+              <p>Choose a CSV with at least four rows and columns <code>label</code> (0 or 1) and <code>score</code> (0 to 1).
+                Include both labels. An NPZ can contain <code>y</code> and <code>y_score</code> or the 27 model features in <code>X</code>.
+                Scores at or above the threshold count as positive.</p>
               <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
                 <input id="evalDatasetInput" type="file" accept=".csv,.npz" class="input-control"
                   style="max-width:340px;" />
@@ -1898,28 +1920,17 @@
                   class="input-control" style="width:90px;" />
                 <button id="evalDatasetBtn" class="btn btn-primary btn-sm" type="button">Evaluate Dataset</button>
               </div>
-              <div id="evalDatasetStatus" class="score-row-sub" style="margin-top:8px;"></div>
-            </div>
+              <div id="evalDatasetStatus" role="status" class="score-row-sub" style="margin-top:8px;"></div>
+            </details>
+            <button id="evalResetSavedBtn" class="btn btn-sm hidden" style="margin-bottom:14px" type="button">Back to saved tests</button>
 
             <!-- Selectors -->
-            <div class="card">
-              <div class="grid-2" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
-                <div>
-                  <label class="field-label" for="evalModelSelect">Model</label>
-                  <select id="evalModelSelect" class="input-control"></select>
-                </div>
-                <div>
-                  <label class="field-label" for="evalRunSelect">Evaluation Run</label>
-                  <select id="evalRunSelect" class="input-control"></select>
-                </div>
-                <div>
-                  <label class="field-label" for="evalSplitSelect">Dataset Split Scope</label>
-                  <select id="evalSplitSelect" class="input-control"></select>
-                </div>
+            <div class="card" id="evalControls">
+              <div class="eval-actions">
+                <label for="evalModelSelect" class="card-title">Model and test group</label>
+                <select id="evalModelSelect" class="input-control"></select>
               </div>
-              <div id="evalProvenanceStrip"
-                style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:12.5px;color:var(--text-secondary);">
-              </div>
+              <div id="evalProvenanceStrip"></div>
             </div>
 
             <!-- Section Tabs -->
@@ -2284,16 +2295,14 @@
     <div class="modal-panel fullscreen-chart">
       <div class="card-header">
         <div>
-          <h2 id="liveProofTitle" class="card-title">Live Reproducibility Proof (Code &amp; Data Verification)</h2>
-          <div class="score-row-sub">Executes FITS audit, frozen model evaluation, and research figure generation live
-            on your server.</div>
+          <h2 id="liveProofTitle" class="card-title">Verify model results</h2>
+          <div class="score-row-sub">Check the saved fusion model against the original test group on this computer.</div>
         </div>
         <button id="closeLiveProofBtn" class="icon-btn" type="button" aria-label="Close live proof">✕</button>
       </div>
       <div style="display:flex;gap:10px;align-items:center;margin-bottom:14px;">
-        <button id="runLiveProofBtn" class="btn btn-primary btn-sm" type="button">Run Live Verification Now</button>
-        <span id="liveProofStatus" class="score-row-sub">Click to execute ASTROVET scripts live and inspect fresh
-          outputs.</span>
+        <button id="runLiveProofBtn" class="btn btn-primary btn-sm" type="button">Check again</button>
+        <span id="liveProofStatus" role="status" class="score-row-sub"></span>
       </div>
       <div id="liveProofResults"></div>
     </div>
@@ -2309,7 +2318,6 @@
         activeEvalTab: "overview",
         evalData: null,
         selectedModelId: null,
-        selectedRunId: null,
         selectedThreshold: "0.5",
         selectedFile: null,
         savedRuns: [],
@@ -2397,10 +2405,7 @@
           renderProcessingReport(state.lastResult);
         }
         if (validPage === "evaluation") {
-          state.activeEvalTab = "ssl";
-          $("evalSectionTabs")?.querySelectorAll(".pill-tab").forEach((button) => button.classList.toggle("active", button.dataset.evalTab === "ssl"));
-          if (state.evalData) renderEvaluationStage();
-          else loadEvaluationData();
+          loadEvaluationData();
         }
         if (validPage === "reports") {
           renderReportsHub(state.lastResult);
@@ -2469,6 +2474,11 @@
                 state.activeDiagKey = hit.diagKey;
                 $("diagSelectorTabs")?.querySelectorAll(".pill-tab").forEach((b) => b.classList.toggle("active", b.dataset.diagKey === hit.diagKey));
                 renderDiagChartByKey($("diagPlotStage"), hit.diagKey, state.lastResult);
+              }
+              if (hit.page === "evaluation") {
+                state.activeEvalTab = "ssl";
+                state.selectedModelId = "fusion_ssl_physics";
+                state.customEval = null;
               }
               navigateTo(hit.page);
               if (hit.targetId) {
@@ -2557,7 +2567,9 @@
           showSavedFile(data);
           rememberOpenRun(data);
           renderRecentCandidates();
-          $("savedRunsStatus").textContent = "Your saved results are open. No need to study the file again.";
+          $("savedRunsStatus").textContent = data.periodogram?.tls?.is_available === false
+            ? "This run has no TLS result. Open TLS Phase Profile to run the original file again."
+            : "Your saved results are open.";
           if (navigate) navigateTo("overview");
         } catch (err) {
           if (version === state.restoreVersion) $("savedRunsStatus").textContent = `Could not open saved results: ${err.message}`;
@@ -2970,6 +2982,7 @@
       }
 
       function graphAxisGuide(cfg) {
+        if (cfg.axisGuide) return cfg.axisGuide;
         const title = String(cfg.title || "").toLowerCase();
         if (title.includes("full observed") || title.includes("light curve")) return "Horizontal axis: observation time, usually BTJD (days counted from a standard TESS date). Vertical axis: normalized flux, the star's relative brightness; 1.0 is its usual level. Dots are measurements. A downward dip means less recorded light. Empty stretches are times without usable measurements.";
         if (title.includes("primary transit") || title.includes("folded transit")) return "Horizontal axis: hours from the predicted middle of a transit; 0 is the center. Vertical axis: normalized flux; 1.0 is the usual brightness. Blue points and error bars summarize measurements, and the red curve is a fitted model. The lower the dip, the more light was lost. One ppm means one part in a million.";
@@ -3008,7 +3021,7 @@
             <p><strong>Start with the axes.</strong> ${esc(axisGuide)}</p>
             <p><strong>What this graph tests.</strong> ${esc(cfg.whatItMeasures || "This graph shows measurements from the selected data.")} ${esc(cfg.howToRead || "Compare the plotted pattern with the labels and legend.")}</p>
             <button class="btn btn-sm" type="button" data-groq-graph="1" data-global-figure="${cfg.researchFigure ? "1" : ""}" data-graph-title="${esc(cfg.title || "Graph")}" data-graph-axes="${esc(axisGuide)}" data-graph-measures="${esc(cfg.whatItMeasures || "")}" data-graph-reading="${esc(cfg.howToRead || "")}" data-graph-method="${esc(cfg.methodology || "")}">Teach me this graph with Groq</button>
-            <p class="graph-ai-response" role="status">Groq can give a longer lesson using this graph's description and run measurements. It does not inspect the image pixels. Save your key in AI Chat to use it.</p>
+            <p class="graph-ai-response" role="status">Groq uses the chart description${cfg.researchFigure ? "" : " and run measurements"}. It cannot inspect image pixels. Save your key in AI Chat to use it.</p>
           </div>
         `;
       }
@@ -3017,7 +3030,7 @@
         const button = event.target.closest("[data-groq-graph]");
         if (!button) return;
         const response = button.parentElement.querySelector(".graph-ai-response");
-        const result = state.lastResult;
+        const result = button.dataset.globalFigure ? null : state.lastResult;
         if (!result && !button.dataset.globalFigure) { response.textContent = "Open a saved run or finish an analysis first."; return; }
         const runId = result?.run_id || "research";
         button.disabled = true;
@@ -3030,7 +3043,7 @@
           const resp = await fetch("/api/chat", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ question, context, mode:"graph_lesson" }) });
           const data = await resp.json();
           if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
-          if ((state.lastResult?.run_id || "research") === runId && response.isConnected) response.textContent = data.answer || data.status || "Groq returned no explanation.";
+          if ((button.dataset.globalFigure || state.lastResult?.run_id === runId) && response.isConnected) response.textContent = data.answer || data.status || "Groq returned no explanation.";
         } catch (err) {
           if (response.isConnected) response.textContent = `Groq explanation unavailable: ${err.message}. The graph reading guide above remains available.`;
         } finally { button.disabled = false; }
@@ -3170,19 +3183,21 @@
 
       async function runLiveProof() {
         const btn = $("runLiveProofBtn");
+        if (btn.disabled) return;
         const statusEl = $("liveProofStatus");
         const host = $("liveProofResults");
         btn.disabled = true;
-        statusEl.textContent = "Executing FITS audit, evaluate_frozen_model.py, and plotting scripts live...";
-        host.innerHTML = `<div class="banner banner-info">Running live verification scripts on the server...</div>`;
+        statusEl.textContent = "Checking test results and generating charts…";
+        host.innerHTML = "";
         try {
           const resp = await fetch("/api/run_live_proof", { method: "POST" });
           const data = await resp.json();
           if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
-          statusEl.textContent = `Completed ${data.steps.length} live checks.`;
+          const failures = data.steps.filter(s => s.exit_code !== 0).length;
+          statusEl.textContent = `${data.steps.length - failures} of ${data.steps.length} checks passed. ${data.note || ""}`;
           const bs = data.bootstrap_summary;
           host.innerHTML = `
-            ${bs ? `
+            ${bs && !failures ? `
               <div class="banner banner-info">
                 <strong>Live Model Verification:</strong> ${bs.test_events} test events (${bs.test_hosts} hosts) ·
                 ROC-AUC ${fmtNum(bs.metrics?.roc_auc?.point_estimate, 4)} ·
@@ -3243,9 +3258,9 @@
       });
       $("printReviewBtn").addEventListener("click", () => window.print());
 
-      $("analyzeBtn").addEventListener("click", runAnalysis);
+      $("analyzeBtn").addEventListener("click", () => runAnalysis());
 
-      async function runAnalysis() {
+      async function runAnalysis(retry = null) {
         if (state.analysisBusy) return;
         state.analysisBusy = true;
         document.querySelectorAll("[data-new-analysis]").forEach(button => button.disabled = true);
@@ -3286,7 +3301,19 @@
           const fitsPath = $("fitsPathInput").value.trim();
 
           let resp;
-          if (state.selectedFile) {
+          if (retry) {
+            const params = new URLSearchParams({candidate_id: retry.candidate_id, retry_run_id: retry.run_id, job_id: jobId,
+              baseline_mode: retry.baseline_execution_mode === "CONTAINER_PROCESS" ? "container" : "catalog"});
+            // Only reuse manual inputs. A period recovered by BLS after a failed
+            // TLS search must not constrain the new search.
+            const eph = retry.processing_report?.stages?.find(s => s.stage === "ephemeris_resolution")?.params;
+            if (eph?.source === "user_supplied") {
+              for (const [name, value] of Object.entries({period:eph.period_days, epoch:eph.epoch_btjd, duration:eph.duration_hours, depth:eph.depth_ppm})) {
+                if (value != null) params.set(name, value);
+              }
+            }
+            resp = await fetch(`/api/vet?${params}`, {cache: "no-store"});
+          } else if (state.selectedFile) {
             const fd = new FormData();
             fd.append("file", state.selectedFile);
             fd.append("job_id", jobId);
@@ -3323,7 +3350,7 @@
           showSavedFile(data);
           rememberOpenRun(data);
           await loadSavedRuns();
-          navigateTo("overview");
+          navigateTo(retry ? "diagnostics" : "overview");
         } catch (err) {
           errorBanner.textContent = err.message || "Analysis failed. Check your FITS file or Candidate ID and try again.";
           errorBanner.classList.remove("hidden");
@@ -3530,7 +3557,7 @@
         $("diagEmptyState").classList.add("hidden");
         $("diagWorkspace").classList.remove("hidden");
         renderDiagChartByKey($("diagPlotStage"), state.activeDiagKey, data);
-        if (state.evalData) renderEvaluationStage();
+        if (state.activePage === "evaluation") loadEvaluationData();
       }
 
       /* =========================================================
@@ -3569,6 +3596,12 @@
           const imgWrap = document.createElement("div");
           imgWrap.className = "diag-img-frame";
           imgWrap.innerHTML = `<img src="${esc(cfg.imageUrl)}" alt="${esc(cfg.title)}" style="width:100%;max-width:${cfg.maxWidth || "980px"};height:auto;display:block;margin:0 auto;" />`;
+          imgWrap.querySelector("img").addEventListener("error", () => {
+            imgWrap.className = "banner banner-warn";
+            imgWrap.textContent = "This chart could not load. Reopen this section to try again.";
+            toolbar.querySelector(".chart-actions")?.remove();
+            wrap.querySelectorAll(".chart-explain-strip, .graph-ai-panel").forEach(el => el.remove());
+          }, {once:true});
           wrap.appendChild(imgWrap);
         } else {
           const warn = document.createElement("div");
@@ -3599,6 +3632,12 @@
         }
       }
 
+      function tlsProfileUrl(data) {
+        const tls = data.periodogram?.tls;
+        return tls?.is_available && tls.folded_phase?.length && tls.folded_phase.length === tls.folded_y?.length
+          ? data.panel_urls?.diag_tls_profile : null;
+      }
+
       function renderDiagChartByKey(host, key, data) {
         const panels = data.panel_urls || {};
         const cd = data.chart_data || {};
@@ -3606,6 +3645,26 @@
         const pgram = data.periodogram || {};
         const bls = pgram.bls || {}, tls = pgram.tls || {};
         const cid = data.candidate_id || "Candidate";
+
+        if ((key === "tls_profile" || key === "combined_sheet") && !tlsProfileUrl(data)) {
+          const message = /fap\.csv|transitleastsquares|package metadata/i.test(tls.reason || "")
+            ? "The app was missing a TLS file when this analysis ran."
+            : (tls.reason || "This run has no saved TLS curve.");
+          host.innerHTML = `<div class="card"><h2 class="card-title">TLS profile unavailable for this run</h2>
+            <p>${esc(message)}</p>
+            <p>Run the full analysis again to update the graph, score and report. The original run will stay in Saved Runs.</p>
+            <button class="btn btn-primary" type="button" data-retry-tls>Run again from saved FITS file</button></div>`;
+          const retryButton = host.querySelector("[data-retry-tls]");
+          retryButton.addEventListener("click", () => {
+            if (state.analysisBusy || state.selectedFile) return;
+            navigateTo("upload");
+            runAnalysis(data);
+          });
+          if (key === "tls_profile") return;
+          const sheet = document.createElement("div");
+          host.appendChild(sheet);
+          host = sheet;
+        }
 
         if (key === "time_series") {
           const ts = cd.time_series || {};
@@ -3652,7 +3711,7 @@
             imageUrl: panels.diag_periodogram,
             whatItMeasures: "Normalized Box Least Squares (BLS) and Transit Least Squares (TLS) periodogram strength across trial periods.",
             howToRead: "Aligned dominant peaks at the dashed catalog period line confirm periodicity.",
-            availableNote: panels.diag_periodogram ? "BLS & TLS spectra rendered." : "Periodogram panel unavailable for this run.",
+            availableNote: panels.diag_periodogram ? [bls.is_available && "BLS", tls.is_available && "TLS"].filter(Boolean).join(" and ") + " results available." : "Periodogram panel unavailable for this run.",
           });
           return;
         }
@@ -3663,10 +3722,10 @@
             subtitle: tls.is_available ? `SDE ${fmtNum(tls.sde, 1)} · Odd/Even mismatch ${tls.odd_even_mismatch ?? "N/A"}` : "",
             identifier: cid,
             exportSlug: `${cid}_tls_profile`,
-            imageUrl: panels.diag_tls_profile,
+            imageUrl: tlsProfileUrl(data),
             whatItMeasures: "Light curve folded on the TLS best-fit period with a limb-darkened transit model.",
             howToRead: "Compare point density in the dip against the red TLS model curve near phase 0.0.",
-            availableNote: panels.diag_tls_profile ? "TLS phase-folded profile rendered." : "TLS profile unavailable.",
+            availableNote: `TLS found a repeating signal every ${fmtNum(tls.best_period_days, 5)} days.`,
           });
           return;
         }
@@ -3914,51 +3973,69 @@
       /* =========================================================
        * Model Evaluation Page (No Upload Required)
        * ========================================================= */
+      let evalRequest = 0;
       async function loadEvaluationData() {
+        const request = ++evalRequest;
+        $("evalErrorBanner").classList.add("hidden");
         try {
-          const resp = await fetch("/api/evaluation");
+          const resp = await fetch("/api/evaluation", {cache:"no-store"});
           const data = await resp.json();
-          if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+          if (request !== evalRequest) return;
+          if (!resp.ok || !data.models?.length) throw new Error(data.error || "No test groups were found.");
           state.evalData = data;
-          $("evalLoadingBanner").classList.add("hidden");
           $("evalContent").classList.remove("hidden");
-
-          const mSel = $("evalModelSelect");
-          mSel.innerHTML = data.models.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
-          state.selectedModelId = data.models[0]?.id;
-          syncEvaluationSelectors();
+          const modelSelect = $("evalModelSelect");
+          modelSelect.innerHTML = data.models.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+          if (!data.models.some(m => m.id === state.selectedModelId)) state.selectedModelId = data.models[0].id;
+          modelSelect.value = state.selectedModelId;
+          renderEvaluationStage();
         } catch (err) {
-          $("evalLoadingBanner").classList.add("hidden");
-          $("evalErrorBanner").textContent = "Failed to load evaluation artifacts: " + err.message;
+          if (request !== evalRequest) return;
+          $("evalContent").classList.add("hidden");
+          $("evalErrorBanner").textContent = "Could not load the model tests. " + err.message;
           $("evalErrorBanner").classList.remove("hidden");
+        } finally {
+          if (request === evalRequest) $("evalLoadingBanner").classList.add("hidden");
         }
       }
 
-      function syncEvaluationSelectors() {
-        const model = state.evalData.models.find((m) => m.id === state.selectedModelId) || state.evalData.models[0];
-        const rSel = $("evalRunSelect");
-        rSel.innerHTML = model.runs.map((r) => `<option value="${esc(r.id)}">${esc(r.label)}</option>`).join("");
-        if (!model.runs.some((r) => r.id === state.selectedRunId)) state.selectedRunId = model.runs[0]?.id;
-        rSel.value = state.selectedRunId;
-
-        const run = model.runs.find((r) => r.id === state.selectedRunId) || model.runs[0];
-        const sSel = $("evalSplitSelect");
-        sSel.innerHTML = `<option value="${esc(run.split)}">${esc(run.split_label || run.split)}</option>`;
-
-        $("evalProvenanceStrip").innerHTML = `
-          <div><strong>Checkpoint:</strong> <span class="mono">${esc(model.checkpoint)}</span> &nbsp;|&nbsp; <strong>Task:</strong> ${esc(model.task_type)}</div>
-          <div style="margin-top:4px;"><strong>Classes:</strong> Positive = ${esc(model.class_definitions.positive)} · Negative = ${esc(model.class_definitions.negative)}</div>
-          <div style="margin-top:4px;"><strong>Split Method:</strong> ${esc(model.split_method)} &nbsp;|&nbsp; <strong>Source:</strong> ${esc(model.data_source)}</div>
-        `;
-        renderEvaluationStage();
+      function syncEvaluationSelectors(model) {
+        const legacy = model.id !== "fusion_ssl_physics";
+        if (legacy && ["fit","ssl","robustness"].includes(state.activeEvalTab)) state.activeEvalTab = "overview";
+        $("evalSectionTabs").querySelectorAll(".pill-tab").forEach(btn => {
+          const name = btn.dataset.evalTab;
+          btn.classList.toggle("hidden", legacy && ["fit","ssl","robustness"].includes(name));
+          btn.classList.toggle("active", name === state.activeEvalTab);
+          btn.setAttribute("aria-selected", String(name === state.activeEvalTab));
+          btn.setAttribute("role", "tab");
+          if (name === "training") btn.textContent = legacy ? "Training settings" : "Training & learning curve";
+        });
+        const scope = {
+          overview: "The test group was kept separate from training. Each star belongs to just one group.",
+          classification: "Change the cutoff to see which signals the model flags for review.",
+          fit: "This graph uses one observed light curve. Choose a saved run to examine its fit.",
+          training: "This test compares training and validation examples. The test group stays separate.",
+          ssl: "The same stars were used to compare three ways of ranking candidates.",
+          robustness: "These tests add artificial dips to check how often the search can find them."
+        };
+        $("evalProvenanceStrip").innerHTML = `<p>${legacy
+          ? "This older model separates periodic eclipses from contact binaries and noise. An eclipse can come from a star or a planet."
+          : scope[state.activeEvalTab]}</p>
+          <details style="margin-top:7px"><summary style="cursor:pointer">Model details and labels</summary>
+            <p>${esc(model.data_source)} · ${esc(model.task_type)}</p>
+            <p>${esc(model.class_definitions.positive)} · ${esc(model.class_definitions.negative)}</p>
+            <p>${esc(model.split_method)} · ${esc(model.checkpoint)}</p>
+          </details>`;
       }
 
-      $("evalModelSelect").addEventListener("change", (e) => { state.selectedModelId = e.target.value; state.customEval = null; $("evalResetSavedBtn").classList.add("hidden"); syncEvaluationSelectors(); });
-      $("evalRunSelect").addEventListener("change", (e) => { state.selectedRunId = e.target.value; state.customEval = null; $("evalResetSavedBtn").classList.add("hidden"); syncEvaluationSelectors(); });
+      $("evalModelSelect").addEventListener("change", e => {
+        state.selectedModelId = e.target.value;
+        renderEvaluationStage();
+      });
       $("evalResetSavedBtn").addEventListener("click", () => {
         state.customEval = null;
-        $("evalResetSavedBtn").classList.add("hidden");
         $("evalDatasetStatus").textContent = "";
+        $("evalUpload").open = false;
         renderEvaluationStage();
       });
       $("evalDatasetBtn").addEventListener("click", async () => {
@@ -3968,7 +4045,12 @@
           statusEl.textContent = "Please choose a labeled .csv or .npz dataset file first.";
           return;
         }
+        if (!$("evalThreshInput").reportValidity()) return;
         $("evalDatasetBtn").disabled = true;
+        if (state.customEval) {
+          state.customEval = null;
+          renderEvaluationStage();
+        }
         statusEl.textContent = "Evaluating dataset and generating 4-panel figure...";
         try {
           const fd = new FormData();
@@ -3978,7 +4060,7 @@
           const data = await resp.json();
           if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
           state.customEval = data;
-          $("evalResetSavedBtn").classList.remove("hidden");
+          $("evalUpload").open = false;
           statusEl.textContent = `Evaluated ${data.sample_counts.events} samples (${data.source_mode}).`;
           renderEvaluationStage();
         } catch (err) {
@@ -3990,14 +4072,41 @@
       $("evalSectionTabs").querySelectorAll(".pill-tab").forEach((btn) => {
         btn.addEventListener("click", () => {
           state.activeEvalTab = btn.dataset.evalTab;
-          $("evalSectionTabs").querySelectorAll(".pill-tab").forEach((b) => b.classList.toggle("active", b === btn));
           renderEvaluationStage();
         });
       });
 
+      const metricDefinitions = [
+        ["accuracy", "Accuracy", "Share of all predictions that were right."],
+        ["balanced_accuracy", "Balanced accuracy", "Gives both groups equal weight, even when one is larger."],
+        ["precision", "Precision", "Of the signals flagged, how many were positive?"],
+        ["recall", "Recall", "Of all positive signals, how many did we find?"],
+        ["f1", "F1 score", "Combines precision and recall into one score."],
+        ["roc_auc", "ROC-AUC", "How often a positive ranks above a negative example."],
+        ["pr_auc", "Average precision (AP)", "How well positive examples rank near the top."],
+        ["brier_score", "Brier score", "Average squared prediction error. Lower is better."],
+        ["expected_calibration_error", "Calibration error (ECE)", "Gap between scores and observed rates. Lower is better."]
+      ];
+
+      function metricTiles(metrics, intervals) {
+        return `<div class="kpi-grid">${metricDefinitions.map(([key,label,description]) => {
+          const value = metrics[key] ?? (key === "expected_calibration_error" ? metrics.ece : undefined);
+          const point = intervals ? value.point_estimate : value;
+          const error = key === "brier_score" || key === "expected_calibration_error";
+          return `<div class="kpi-tile ${error ? "metric-error" : ""}">
+            <div class="metric-top"><div class="kpi-label">${label}</div><div class="kpi-value">${fmtNum(point,4)}</div></div>
+            <div class="kpi-sub">${description}</div>
+            ${intervals ? `<div class="kpi-sub mono">95% interval  ${fmtNum(value.lower_95,3)} – ${fmtNum(value.upper_95,3)}</div>` : ""}
+          </div>`;
+        }).join("")}</div>`;
+      }
+
       function renderEvaluationStage() {
         const stage = $("evalStage");
         stage.innerHTML = "";
+        $("evalResetSavedBtn").classList.toggle("hidden", !state.customEval);
+        $("evalControls").classList.toggle("hidden", !!state.customEval);
+        $("evalSectionTabs").classList.toggle("hidden", !!state.customEval);
         if (state.customEval) {
           const ce = state.customEval;
           const m = ce.metrics || {};
@@ -4007,22 +4116,13 @@
               <strong>Live Dataset Evaluation (${esc(ce.label)}):</strong>
               ${esc(ce.source_mode)} · ${sc.events} samples (${sc.positives} positive, ${sc.negatives} negative) at threshold ${fmtNum(ce.threshold, 2)}.
             </div>
-            <div class="kpi-grid">
-              <div class="kpi-tile"><div class="kpi-label">Accuracy</div><div class="kpi-value">${fmtNum(m.accuracy, 4)}</div></div>
-              <div class="kpi-tile"><div class="kpi-label">Balanced Acc</div><div class="kpi-value">${fmtNum(m.balanced_accuracy, 4)}</div></div>
-              <div class="kpi-tile"><div class="kpi-label">Precision</div><div class="kpi-value">${fmtNum(m.precision, 4)}</div></div>
-              <div class="kpi-tile"><div class="kpi-label">Recall</div><div class="kpi-value">${fmtNum(m.recall, 4)}</div></div>
-              <div class="kpi-tile"><div class="kpi-label">F1 Score</div><div class="kpi-value">${fmtNum(m.f1, 4)}</div></div>
-              <div class="kpi-tile"><div class="kpi-label">ROC-AUC</div><div class="kpi-value">${fmtNum(m.roc_auc, 4)}</div></div>
-              <div class="kpi-tile"><div class="kpi-label">PR-AUC</div><div class="kpi-value">${fmtNum(m.pr_auc, 4)}</div></div>
-              <div class="kpi-tile"><div class="kpi-label">Brier Score</div><div class="kpi-value">${fmtNum(m.brier_score, 4)}</div></div>
-              <div class="kpi-tile"><div class="kpi-label">ECE</div><div class="kpi-value">${fmtNum(m.ece, 4)}</div></div>
-            </div>
+            ${metricTiles(m, false)}
             <div id="customEvalFigHost"></div>
           `;
           const sweepRows = Object.values(ce.threshold_sweep || {});
           renderRealFigureCard($("customEvalFigHost"), {
-            title: ce.label,
+            title: ce.label, researchFigure:true,
+            axisGuide: "Top left plots the share of false alarms against the share of positives caught. Top right compares recall with precision. Bottom left compares predicted scores to actual positive rates. In the bottom right, rows show true labels and columns show predictions.",
             identifier: ce.id,
             exportSlug: ce.id,
             imageUrl: ce.figure_url,
@@ -4034,26 +4134,29 @@
           return;
         }
         const ed = state.evalData;
-        const figMap = ed.figure_urls || {};
-        const model = ed.models.find((m) => m.id === state.selectedModelId) || ed.models[0];
-        const run = model.runs.find((r) => r.id === state.selectedRunId) || model.runs[0];
+        const model = ed.models.find(m => m.id === state.selectedModelId) || ed.models[0];
+        syncEvaluationSelectors(model);
         const tab = state.activeEvalTab;
-
-        // Locate primary held-out test run for current model
-        const testRun = model.runs.find((r) => r.split === "held_out_test") || run;
+        const testRun = model.runs.find(r => r.split === "held_out_test");
+        const missing = section => {
+          stage.innerHTML = `<div class="banner banner-warn" role="status">${esc(section)} results are missing or incomplete. Other tests can still be opened. Restore the evaluation files or reinstall the complete app folder.</div>`;
+        };
+        if (!testRun && (["overview", "classification"].includes(tab) || model.id !== "fusion_ssl_physics")) {
+          return missing("Held-out test");
+        }
 
         if (tab === "ssl") {
           const ab = ed.ssl_ablation;
-          if (!ab || model.id !== "fusion_ssl_physics") {
-            stage.innerHTML = `<div class="card"><h2 class="card-title">SSL comparison unavailable</h2><p>This comparison applies to the selected TOI fusion model. Its saved feature evaluation must be available to show results.</p></div>`;
-            return;
+          if (!ab?.paired_differences?.physics_plus_ssl_minus_physics_only?.host_bootstrap_95_interval ||
+              !["physics_only","ssl_only","physics_plus_ssl"].every(k => Number.isFinite(ab.groups?.[k]?.test_average_precision))) {
+            return missing("SSL comparison");
           }
           const labels = { physics_only: "Physics measurements only", ssl_only: "SSL pattern features only", physics_plus_ssl: "Physics and SSL together" };
           const rows = ["physics_only", "ssl_only", "physics_plus_ssl"];
           const diff = ab.paired_differences?.physics_plus_ssl_minus_physics_only;
           stage.innerHTML = `<div class="card">
             <div class="card-header"><div><h2 class="card-title">What does SSL add?</h2><p class="lesson-intro">This is a comparison of three models trained and tested on the same groups of stars. SSL means the software learned pattern features from light curves without planet labels. Physics measurements describe things such as dip depth, duration, and signal strength.</p></div></div>
-            <div class="banner banner-info">Saved research comparison: ${esc(ab.test_events)} candidate events from ${esc(ab.test_hosts)} stars. This measures ranking of known candidates, not discovery from a new upload.</div>
+            <div class="banner banner-info">This test ranks ${esc(ab.test_events)} known signals from ${esc(ab.test_hosts)} stars. A new light curve needs a separate analysis.</div>
             <div style="background:#fff;color:#17233d;border-radius:18px;padding:22px;margin-top:16px;border:1px solid #cbd5e1;">
               <h3 style="margin:0 0 8px;">Average precision on the held-out test set</h3>
               <p style="margin:0 0 18px;line-height:1.6;">A higher value means planet-labeled candidates tend to appear nearer the top of the review list. The positive-label share in this selected test group is ${(100 * ab.test_positive_prevalence).toFixed(1)}%, so results should be read for this group only.</p>
@@ -4061,7 +4164,7 @@
             </div>
             <div class="grid-2" style="margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));">
               <div class="card"><h3 class="card-title">What changed?</h3><p>Using physics and SSL together improved average precision by ${(100 * diff.point_difference).toFixed(1)} percentage points compared with physics alone. The paired star-level uncertainty interval runs from ${(100 * diff.host_bootstrap_95_interval[0]).toFixed(1)} to ${(100 * diff.host_bootstrap_95_interval[1]).toFixed(1)} points.</p></div>
-              <div class="card"><h3 class="card-title">What can we conclude?</h3><p>SSL features helped rank candidates in this saved selected-TOI test. This does not prove the software will find a planet in a new light curve. The upload-to-result workflow and other TESS groups still need separate tests.</p></div>
+              <div class="card"><h3 class="card-title">What can we conclude?</h3><p>Adding SSL improved the ranking in this test group. We would need to repeat the test with a different group of stars before drawing a wider conclusion.</p></div>
             </div>
             <p class="lesson-intro" style="margin-top:14px;">Each model used the same host-separated train, validation, and test partitions. Its settings were chosen on validation data. The bars show test ranking without probability calibration or a decision threshold.</p>
           </div>`;
@@ -4074,54 +4177,56 @@
           if (model.id === "fusion_ssl_physics") {
             const m = testRun.metrics || {};
             const sc = testRun.sample_counts || {};
+            const complete = metricDefinitions.every(([key]) =>
+              ["point_estimate","lower_95","upper_95"].every(k => Number.isFinite(m[key]?.[k])));
+            if (!complete || !sc.events || !sc.hosts || !Number.isFinite(sc.host_overlap)) return missing("Test metrics");
+            const recent = ed.recent_inputs || [];
+            const correct = Math.round(m.accuracy.point_estimate * sc.events);
             stage.innerHTML = `
-              <div id="liveSessionFigHost"></div>
-              <div class="banner banner-info">
-                <strong>Held-Out Test Split (${esc(sc.events)} events, ${esc(sc.hosts)} TIC hosts, ${esc(sc.host_overlap)} host overlap):</strong>
-                ${esc(testRun.scope || "")}
+              <div class="mission-guide eval-summary">
+                <div><h2>${correct} of ${sc.events} signals classified correctly</h2>
+                <p>${sc.events} test signals from ${sc.hosts} stars · ${sc.host_overlap} stars shared across groups · Decision cutoff ${fmtNum(testRun.threshold,2)}</p>
+                <p>These results apply to this selected group of TESS candidates. A new signal still needs follow-up.</p></div>
+                <span class="pill-badge badge-high">${fmtPct(m.accuracy.point_estimate,2)} accuracy</span>
               </div>
-              <div class="kpi-grid">
-                ${[
-                ["Accuracy", m.accuracy], ["Balanced Acc", m.balanced_accuracy],
-                ["Precision", m.precision], ["Recall", m.recall],
-                ["F1 Score", m.f1], ["ROC-AUC", m.roc_auc],
-                ["PR-AUC (AP)", m.pr_auc], ["Brier Score", m.brier_score],
-                ["ECE", m.expected_calibration_error]
-              ].map(([lbl, obj]) => `
-                  <div class="kpi-tile">
-                    <div class="kpi-label">${lbl}</div>
-                    <div class="kpi-value">${obj ? fmtNum(obj.point_estimate, 4) : "N/A"}</div>
-                    <div class="kpi-sub">${obj ? `95% CI [${fmtNum(obj.lower_95, 3)}, ${fmtNum(obj.upper_95, 3)}]` : ""}</div>
-                  </div>
-                `).join("")}
-              </div>
+              ${metricTiles(m, true)}
               <div id="evalCIsFigHost"></div>
+              <div id="liveSessionFigHost"></div>
             `;
-            renderRealFigureCard($("liveSessionFigHost"), {
-              title: state.lastResult
-                ? `Live Analyzed Inputs Evaluation (Latest: ${state.lastResult.candidate_id})`
-                : "Live Analyzed Inputs Evaluation (Session)",
-              identifier: state.lastResult?.candidate_id || "session",
-              exportSlug: "live_session_overview",
-              imageUrl: `/api/live_eval_chart?type=session_overview${activeCidParam}&t=${tsNow}`,
-              whatItMeasures: "ASTROVET pattern score and fitted transit SNR across every FITS input analyzed in this workspace.",
-              howToRead: "Rendered live on the server; updates automatically every time you analyze a FITS file.",
-              availableNote: state.lastResult ? `Updated for ${state.lastResult.candidate_id}.` : "Analyze a FITS file to populate bars.",
-            });
             renderRealFigureCard($("evalCIsFigHost"), {
-              title: "Held-Out Test Metrics & 95% Bootstrap Confidence Intervals",
-              identifier: "frozen_host_bootstrap_v3",
-              exportSlug: "live_metrics_ci",
+              title:"How certain are the test results?", researchFigure:true,
+              subtitle: "Test scores and 95% intervals by star",
+              exportSlug:"held_out_metrics",
               imageUrl: `/api/live_eval_chart?type=frozen_metrics_ci&t=${tsNow}`,
-              whatItMeasures: "Held-out TOI test metrics with 95% host-cluster bootstrap intervals (1,000 resamples).",
-              howToRead: "Rendered live from frozen_model_host_bootstrap_v3.json.",
-              availableNote: "Computed from live JSON artifact.",
+              csvRows:["metric,score,lower_95,upper_95", ...metricDefinitions.map(([k]) =>
+                `${k},${m[k].point_estimate},${m[k].lower_95},${m[k].upper_95}`)],
+              axisGuide:"Read each row from left to right on a scale of 0 to 1. The dot is the result for all test stars. The line shows the middle 95% of scores when we repeatedly sample those stars with replacement. Longer lines mean more uncertainty.",
+              whatItMeasures:"How much each score changes when different stars appear more often in the test group.",
+              howToRead:"Higher blue scores are better. Lower orange errors are better. A dot can fall outside the line, especially for calibration error in small samples.",
+              availableNote:`${sc.events} signals from ${sc.hosts} stars${testRun.resamples ? " · " + testRun.resamples.toLocaleString() + " repeat samples" : ""}.`
             });
+            if (recent.length) {
+              renderRealFigureCard($("liveSessionFigHost"), {
+                title:"Recent light curves on this computer", researchFigure:true,
+                exportSlug:"recent_light_curves",
+                imageUrl:`/api/live_eval_chart?type=session_overview${activeCidParam}&t=${tsNow}`,
+                axisGuide:"Each row is a different candidate. The left bars show a review score out of 100. The right bars show how strong the dip is compared with random variation, called the signal-to-noise ratio. The axes have different scales.",
+                whatItMeasures:"The latest score and fitted signal strength for each recent candidate.",
+                howToRead:"Longer bars mean higher values. A strong dip can have another cause, such as two eclipsing stars.",
+                availableNote:`${recent.length} recent candidate${recent.length === 1 ? "" : "s"}. The test scores above stay fixed when you upload a new light curve.`
+              });
+            } else {
+              $("liveSessionFigHost").innerHTML = `<div class="card"><h2 class="card-title">Your recent light curves</h2>
+                <p>Analyse a FITS file to compare your candidates here. The test results above are ready to explore.</p>
+                <button type="button" class="btn btn-sm">Go to Upload</button></div>`;
+              $("liveSessionFigHost").querySelector("button").onclick = () => navigateTo("upload");
+            }
           } else {
             const te = testRun.test_evaluation || {};
             const rk = te.ranking || {};
             const cl = te.classification_at_p05 || {};
             const sm = testRun.split_manifest?.splits || {};
+            if (!sm.test || ![rk.roc_auc, rk.pr_auc, cl.precision, cl.recall, cl.f1_score, te.calibration?.calibrated_ece].every(Number.isFinite)) return missing("Catalog test");
             stage.innerHTML = `
               <div class="banner banner-warn">
                 <strong>Legacy Tabular TCE Baseline (E vs B/J):</strong> Blocked from planet vetting because class E mixes planets and eclipsing binaries.
@@ -4150,7 +4255,8 @@
 
         if (tab === "classification") {
           if (model.id !== "fusion_ssl_physics") {
-            const cm = testRun.test_evaluation?.classification_at_p05?.confusion_matrix_tn_fp_fn_tp || [[0, 0], [0, 0]];
+            const cm = testRun.test_evaluation?.classification_at_p05?.confusion_matrix_tn_fp_fn_tp;
+            if (!cm?.[0] || !cm?.[1]) return missing("Catalog classifications");
             const sg = testRun.test_evaluation?.subgroup_performance || {};
             stage.innerHTML = `
               <div class="card">
@@ -4160,8 +4266,9 @@
               <div id="legacySubgroupHost"></div>
             `;
             const entries = Object.entries(sg);
+            if (!entries.length) return;
             renderInteractiveChart($("legacySubgroupHost"), {
-              title: "Legacy TCE Subgroup ROC-AUC & PR-AUC",
+              title: "Legacy TCE Subgroup ROC-AUC & PR-AUC", researchFigure:true,
               identifier: "tce_split_eval", exportSlug: "legacy_subgroups",
               xLabel: "Subgroup Index", yLabel: "Score", xUnit: "", yUnit: "",
               series: [
@@ -4177,20 +4284,12 @@
 
           const sweep = testRun.threshold_sweep || {};
           const sweepPts = Object.values(sweep).sort((a, b) => a.threshold - b.threshold);
-          const selKey = `threshold_${state.selectedThreshold}`;
-          const selRow = sweep[selKey] || sweep["threshold_0.5"] || sweepPts[0];
-          const cm = selRow
-            ? [[selRow.true_negatives, selRow.false_positives], [selRow.false_negatives, selRow.true_positives]]
-            : (testRun.confusion_matrix || [[0, 0], [0, 0]]);
-          const sg = testRun.subgroups || {};
-          const sgEntries = Object.entries(sg);
-
+          if (!sweepPts.length || sweepPts.some(p => ![p.threshold, p.true_negatives, p.false_positives, p.false_negatives, p.true_positives, p.precision, p.recall, p.f1].every(Number.isFinite))) {
+            return missing("Classification");
+          }
+          const selRow = sweepPts.find(row => row.threshold === Number(state.selectedThreshold)) || sweepPts[0];
+          const cm = [[selRow.true_negatives, selRow.false_positives], [selRow.false_negatives, selRow.true_positives]];
           stage.innerHTML = `
-            <div class="banner banner-warn">
-              <strong>Per-sample ROC / PR / Reliability curve arrays:</strong> ${esc(ed.availability_notes.per_sample_roc_pr_arrays.reason)}
-              (${esc(ed.availability_notes.per_sample_roc_pr_arrays.alternative_shown)})
-              <div class="mono" style="margin-top:4px;font-size:12px;">Regenerate: ${esc(ed.availability_notes.per_sample_roc_pr_arrays.regenerate_command)}</div>
-            </div>
             <div class="card">
               <div class="card-header">
                 <h2 class="card-title">What the model got right and wrong</h2>
@@ -4201,54 +4300,64 @@
                   </select>
                 </div>
               </div>
-              ${renderConfusionMatrixHtml(cm, {threshold:Number(selRow?.threshold ?? 0.5), events:testRun.sample_counts?.events, hosts:testRun.sample_counts?.hosts})}
+              <div class="banner banner-info">At ${fmtNum(selRow.threshold,2)}, the model found ${selRow.true_positives} known planet signals and flagged ${selRow.false_positives} false alarms. Precision ${fmtPct(selRow.precision)} · Recall ${fmtPct(selRow.recall)} · F1 ${fmtNum(selRow.f1,3)}</div>
+              ${renderConfusionMatrixHtml(cm, {threshold:selRow.threshold, hosts:testRun.sample_counts?.hosts})}
             </div>
             <div id="evalThreshChartHost"></div>
-            <div id="evalSubgroupChartHost"></div>
+
           `;
           $("cmThreshSel").addEventListener("change", (e) => { state.selectedThreshold = e.target.value; renderEvaluationStage(); });
 
           renderRealFigureCard($("evalThreshChartHost"), {
-            title: "Decision Threshold vs Precision, Recall & F1 (Held-Out Test)",
+            title: "Decision threshold vs precision, recall and F1", researchFigure:true,
             identifier: "frozen_model_test_evaluation",
             exportSlug: "threshold_tradeoff",
             imageUrl: `/api/live_eval_chart?type=threshold_tradeoff&t=${Date.now()}`,
             csvRows: ["threshold,precision,recall,f1", ...sweepPts.map((p) => `${p.threshold},${p.precision},${p.recall},${p.f1}`)],
-            whatItMeasures: "Operating-point trade-off between precision and recall across decision thresholds 0.20–0.80.",
-            howToRead: "Higher thresholds raise precision (fewer false alarms) while lowering recall.",
-            availableNote: "Rendered live from frozen_model_test_evaluation.json.",
+            whatItMeasures:"How changing the cutoff affects predictions for the same test signals.",
+            howToRead:"Raise the cutoff to flag fewer signals. Watch how many known examples are missed as the blue precision line rises and the green recall line falls.",
+            availableNote:`${sweepPts.length} tested cutoffs. The table above shows the result at ${fmtNum(selRow.threshold,2)}.`,
           });
-          $("evalSubgroupChartHost").innerHTML = "";
           return;
         }
 
         if (tab === "fit") {
-          stage.innerHTML = `
-            <div class="banner banner-info">
-              <strong>Transit Fit Diagnostics (Classification-Only Model):</strong>
-              ${esc(ed.availability_notes.regression.reason)}
-              Classifier quality is presented under <em>Overview</em> and <em>Classification</em>.
-            </div>
-            <div id="evalFitHost"></div>
-          `;
+          const runs = state.savedRuns || [];
+          stage.innerHTML = `<div id="evalFitHost"></div>`;
+          const host = $("evalFitHost");
           if (state.lastResult) {
-            if (state.lastResult.fit_residuals_url) {
-              const fp = (state.lastResult.chart_data || {}).folded_primary || {};
-              renderRealFigureCard($("evalFitHost"), {
-                title: `Transit Fit & Residuals — ${state.lastResult.candidate_id}`,
+            const fp = state.lastResult.chart_data?.folded_primary || {};
+            if (state.lastResult.fit_residuals_url && fp.available && fp.model_flux?.length && fp.residuals?.length) {
+              renderRealFigureCard(host, {
+                title: `Transit fit and residuals · ${state.lastResult.candidate_id}`,
                 identifier: state.lastResult.candidate_id,
                 exportSlug: `${state.lastResult.candidate_id}_fit_residuals`,
                 imageUrl: state.lastResult.fit_residuals_url,
-                csvRows: fp.available ? ["phase_hours,flux,model_flux,residual", ...fp.phase_hours.map((p, i) => `${p},${fp.flux[i]},${fp.model_flux?.[i] ?? ""},${fp.residuals?.[i] ?? ""}`)] : null,
-                whatItMeasures: "Observed phase-folded flux vs physical transit model (top) and fit residuals (bottom).",
-                howToRead: "Flat residuals centered around 0.0 indicate the transit shape is well captured.",
-                availableNote: "Regenerated dynamically for the active FITS input.",
+                csvRows: ["phase_hours,flux,model_flux,residual", ...fp.phase_hours.map((p,i) => `${p},${fp.flux[i]},${fp.model_flux[i]},${fp.residuals[i]}`)],
+                axisGuide:"Both graphs use hours from the middle of the dip. Zero is the centre. Above, brightness near 1 is normal. Below, zero means the measured brightness matches the fitted curve.",
+                whatItMeasures:"Blue dots show measured brightness. Red is the fitted shape. Green dots show the difference left over, called a residual.",
+                howToRead:"Look for small differences scattered around zero. A repeated pattern means the curve may miss part of the signal.",
+                availableNote:"This checks the shape of one candidate. The classification tests use many labelled examples."
               });
             } else {
-              renderDiagChartByKey($("evalFitHost"), "folded_primary", state.lastResult);
+              renderDiagChartByKey(host, "folded_primary", state.lastResult);
             }
           } else {
-            $("evalFitHost").innerHTML = `<div class="card"><p style="margin:0;color:var(--text-secondary);">No active candidate loaded. Upload or analyze a candidate in <strong>Candidate Review</strong> to inspect its phase-folded transit fit and residuals here.</p></div>`;
+            host.innerHTML = `<div class="card"><h2 class="card-title">Choose a light curve</h2>
+              <p>We need one star’s measurements to draw its transit shape. Open a saved result or analyse a FITS file.</p>
+              <div class="eval-actions">
+                ${runs.length ? `<select id="evalFitSelect" class="input-control" aria-label="Saved light curve" style="max-width:100%;width:auto">${runs.map(run =>
+                  `<option value="${esc(run.run_id)}">${esc(run.candidate_id)} · ${esc(new Date(run.saved_at).toLocaleString())}</option>`).join("")}</select>
+                  <button id="evalOpenFit" type="button" class="btn btn-primary">Open fit</button>` : ""}
+                <button id="evalUploadFit" type="button" class="btn">Go to Upload</button>
+              </div><p role="status" id="evalFitStatus"></p></div>`;
+            $("evalUploadFit").onclick = () => navigateTo("upload");
+            if ($("evalOpenFit")) $("evalOpenFit").onclick = async () => {
+              const status = $("evalFitStatus");
+              status.textContent = "Opening the saved light curve…";
+              await openSavedRun($("evalFitSelect").value, false);
+              if (!state.lastResult) status.textContent = $("savedRunsStatus").textContent;
+            };
           }
           return;
         }
@@ -4257,10 +4366,11 @@
           if (model.id === "fusion_ssl_physics") {
             const lcRun = model.runs.find((r) => r.id === "learning_curve_toi")?.learning_curve;
             const rows = lcRun?.summary || [];
+            if (!rows.length) return missing("Learning curve");
             stage.innerHTML = `
-              <div class="banner banner-warn">
-                <strong>Epoch-by-epoch training logs unavailable:</strong> ${esc(ed.availability_notes.epoch_logs.reason)}
-                Showing the verified <strong>Labeled-Data Learning Curve</strong> across 20%–100% of training hosts (10 host-stratified repeats, frozen SSL encoder, fixed C=10.0).
+              <div class="mission-guide"><strong>Does training with more stars help?</strong>
+                <p>We trained the classifier with different numbers of labelled stars. The pattern detector stayed fixed.
+                Each time, the classifier was checked on the same ${lcRun.fixed_validation_hosts} validation stars. These stars helped choose the model settings.</p>
               </div>
               <div id="evalLearningCurveHost"></div>
               <div class="card">
@@ -4282,20 +4392,22 @@
               </div>
             `;
             renderRealFigureCard($("evalLearningCurveHost"), {
-              title: "Validation & In-Sample Performance vs Training-Set Fraction",
+              title: "Learning curve for the fusion model", researchFigure:true,
+              axisGuide:"Read the percentage of training stars along the bottom. The left graph compares average precision on training and validation data. The right graph shows ROC-AUC and accuracy. The short vertical lines show how much the scores vary across repeated tests.",
               identifier: "training_data_learning_curve",
               exportSlug: "learning_curve",
               imageUrl: `/api/live_eval_chart?type=learning_curve&t=${Date.now()}`,
               csvRows: ["fraction,mean_hosts,train_ap,val_ap,val_roc_auc,val_acc", ...rows.map((r) => `${r.fraction_of_original_training_hosts},${r.mean_training_hosts},${r.training_average_precision_in_sample.mean},${r.validation_average_precision.mean},${r.validation_roc_auc.mean},${r.validation_accuracy_at_0_50.mean}`)],
-              whatItMeasures: "Sensitivity of the supervised logistic fusion head to labeled training-set size (10 repeats).",
-              howToRead: "Validation AP rises from 0.763 (20% hosts) to 0.813 (100% hosts) while the SSL encoder stays frozen.",
-              availableNote: "Rendered live from training_data_learning_curve.json.",
+              whatItMeasures: "How the model ranks and classifies signals as the training group grows.",
+              howToRead: `Average precision on validation stars went from ${fmtNum(rows[0].validation_average_precision.mean,3)} to ${fmtNum(rows.at(-1).validation_average_precision.mean,3)} across the tested sizes.`,
+              availableNote: `${lcRun.repeats_per_fraction} trials per size. SD means standard deviation, a measure of how much the scores spread out.`
             });
           } else {
             const hp = testRun.hyperparameter_selection?.tested_candidates || [];
+            if (!hp.length) return missing("Training settings");
             stage.innerHTML = `<div id="legacyHpHost"></div>`;
             renderInteractiveChart($("legacyHpHost"), {
-              title: "Validation Hyperparameter Sweep (Regularization C)",
+              title: "Validation scores at different model settings", researchFigure:true,
               identifier: "tce_split_eval", exportSlug: "hyperparameter_sweep",
               xLabel: "log10(C)", yLabel: "Validation Score", xUnit: "", yUnit: "",
               series: [
@@ -4313,26 +4425,22 @@
         if (tab === "robustness") {
           const inj = ed.robustness?.injection_recovery;
           const exo = ed.robustness?.exominer_comparison || {};
-          if (!inj || !inj.available) {
-            stage.innerHTML = `<div class="banner banner-warn">Injection-recovery artifact unavailable. Run py -3.11 scripts/evaluate_injection_recovery.py.</div>`;
-            return;
-          }
-          const byD = Object.entries(inj.by_depth || {});
-          const byP = Object.entries(inj.by_period || {});
-          const byDur = Object.entries(inj.by_duration || {});
+          if (!inj?.available || !inj.by_regime?.observed_spoc || !inj.by_regime?.controlled_white_noise ||
+              !Object.keys(inj.by_period || {}).length || !Object.keys(inj.by_duration || {}).length) return missing("Recovery test");
+          const byD = Object.entries(inj.by_depth);
+          const byP = Object.entries(inj.by_period);
+          const byDur = Object.entries(inj.by_duration);
           stage.innerHTML = `
-            <div class="banner banner-info">
-              <strong>Synthetic Validation Benchmark (${inj.overall.trials} paired trials):</strong>
-              ${esc(inj.scientific_status)} — Blind BLS recovery: ${fmtPct(inj.overall.blind_bls_new_signal_recovery_fraction)}
-              (Observed SPOC: ${fmtPct(inj.by_regime.observed_spoc.blind_bls_new_signal_recovery_fraction)},
-              White noise: ${fmtPct(inj.by_regime.controlled_white_noise.blind_bls_new_signal_recovery_fraction)}).
-              Protected depth retention: ${fmtPct(inj.overall.protected_mean_depth_retention)}.
+            <div class="mission-guide">
+              <strong>How often did the search find an added dip?</strong>
+              <p>We added artificial dips to real measurements from one star and to random noise. The BLS search found
+              ${fmtPct(inj.overall.blind_bls_new_signal_recovery_fraction)} of ${inj.overall.trials} dips without being told when to look.
+              It found ${fmtPct(inj.by_regime.observed_spoc.blind_bls_new_signal_recovery_fraction)} in the star’s measurements
+              and ${fmtPct(inj.by_regime.controlled_white_noise.blind_bls_new_signal_recovery_fraction)} in random noise.</p>
+              <p>This checks the search and cleaning steps. It cannot tell us how many real planets the classifier would identify.</p>
             </div>
             <div id="injDepthHost"></div>
-            <div class="grid-2">
-              <div id="injPeriodHost"></div>
-              <div id="injDurationHost"></div>
-            </div>
+            <div id="injPeriodHost"></div>
             <div class="card">
               <div class="card-header"><h2 class="card-title">NASA ExoMiner++ Comparison Scope</h2></div>
               <ul style="margin:0;padding-left:18px;color:var(--text-secondary);">
@@ -4343,24 +4451,26 @@
             </div>
           `;
           renderRealFigureCard($("injDepthHost"), {
-            title: "Injection-Recovery Rate & Depth Retention by Injected Depth (ppm)",
+            title:"How the depth of a dip affects recovery", researchFigure:true,
+            axisGuide:"The bottom axis shows the amount of light removed in parts per million (ppm). It uses a logarithmic scale, so equal gaps mean equal ratios. On the vertical axis, 1 means 100%. Blue shows the share found. Orange and green show the share of the original dip depth left after cleaning.",
             identifier: "injection_recovery_paired_v2", exportSlug: "injection_depth",
             imageUrl: `/api/live_eval_chart?type=injection_depth&t=${Date.now()}`,
             csvRows: ["depth_ppm,trials,blind_recovery,blind_retention,protected_retention", ...byD.map(([k, v]) => `${k},${v.trials},${v.blind_bls_new_signal_recovery_fraction},${v.blind_mean_depth_retention},${v.protected_mean_depth_retention}`)],
-            whatItMeasures: "Signal survival through detrending and blind BLS recovery across 200–5,000 ppm.",
-            howToRead: "Protected retention stays ~100%; blind BLS recovery rises from 16.7% at 200 ppm to 100% at 5,000 ppm.",
-            availableNote: "Rendered live from injection_recovery_paired_v2.json.",
+            whatItMeasures: "How often the search finds a dip and how much of its depth remains after cleaning.",
+            howToRead: "Orange shows cleaning without a hint. Green shows what happens when we protect the known time of the dip. Preserving depth and finding the dip are separate tests.",
+            availableNote: `${byD.length} dip sizes across ${inj.overall.trials} artificial examples.`,
           });
           renderRealFigureCard($("injPeriodHost"), {
-            title: "Injection-Recovery Breakdown by Period & Duration",
+            title: "How spacing and duration affect recovery", researchFigure:true,
+            axisGuide:"The left graph groups dips by days between repeats. The right groups them by hours each dip lasts. The height of each bar is the fraction found. A height of 0.6 means six in ten.",
             identifier: "injection_recovery_paired_v2", exportSlug: "injection_period_duration",
             imageUrl: `/api/live_eval_chart?type=injection_period_duration&t=${Date.now()}`,
-            csvRows: ["period_days,trials,blind_recovery", ...byP.map(([k, v]) => `${k},${v.trials},${v.blind_bls_new_signal_recovery_fraction}`)],
-            whatItMeasures: "Blind BLS recovery grouped by injected orbital period and transit duration.",
-            howToRead: "Compares recovery across short vs long periods and durations.",
-            availableNote: "Rendered live from injection_recovery_paired_v2.json.",
+            csvRows: ["group,value,trials,blind_recovery", ...byP.map(([k,v]) => `period_days,${k},${v.trials},${v.blind_bls_new_signal_recovery_fraction}`),
+              ...byDur.map(([k,v]) => `duration_hours,${k},${v.trials},${v.blind_bls_new_signal_recovery_fraction}`)],
+            whatItMeasures:"How often the search finds added dips with different timings.",
+            howToRead:"Compare bar heights within each graph. A taller bar means more of the added signals were found.",
+            availableNote:"Both graphs group the same trials in different ways.",
           });
-          $("injDurationHost").innerHTML = "";
         }
       }
 
@@ -4376,7 +4486,7 @@
         const threshold = Number(options.threshold ?? 0.5).toFixed(2);
         const count = tn + fp + fn + tp;
         return `
-          <p class="lesson-intro">This table compares the recorded label (rows) with the model's prediction (columns) for ${count} saved test candidates${options.hosts ? ` from ${esc(options.hosts)} stars` : ""}. The decision threshold is ${threshold}. Green cells are matches; red cells need review. Each percentage uses the total in its own row.</p>
+            <p class="lesson-intro">Read across each row to compare known labels with predictions for ${count} test signals${options.hosts ? ` from ${esc(options.hosts)} stars` : ""}. The cutoff is ${threshold}. Green borders mark correct answers. Each percentage uses the total in its own row.</p>
           <div class="cm-grid" role="table" aria-label="Confusion matrix at threshold ${threshold}">
             <div class="cm-head" role="columnheader">Recorded label ↓<br>Model prediction →</div>
             <div class="cm-head" role="columnheader">${predictedNegative}</div>
@@ -4550,7 +4660,7 @@
           { label: "1. Full Time Series PNG", url: panels.diag_full_series },
           { label: "2. Folded Transit PNG", url: panels.diag_folded_transit },
           { label: "3. Periodogram PNG", url: panels.diag_periodogram },
-          { label: "4. TLS Profile PNG", url: panels.diag_tls_profile },
+          { label: "4. TLS Profile PNG", url: tlsProfileUrl(data) },
           { label: "5. Odd/Even PNG", url: panels.diag_odd_even },
           { label: "6. Secondary Eclipse PNG", url: panels.diag_secondary },
         ].filter((p) => Boolean(p.url));

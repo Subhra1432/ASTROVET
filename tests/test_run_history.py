@@ -82,6 +82,47 @@ class TestSavedRuns(unittest.TestCase):
         self.assertEqual(saved["input_filename"], "original.fits")
         self.assertEqual(saved["input_size_bytes"], len(b"test fits bytes"))
 
+    def test_reading_saved_run_never_recomputes_tls_from_chart_samples(self):
+        for available in (True, False):
+            with self.subTest(available=available):
+                payload = self.payload()
+                payload["panel_urls"] = {"diag_tls_profile": "panel_4_tls.png"}
+                payload["periodogram"] = {"tls": {"is_available": available}}
+                payload["chart_data"]["periodogram"] = {"tls": {"available": available}}
+                save_run(self.root, payload)
+                path = self.root / payload["run_id"] / "dashboard_result.json"
+                original = path.read_bytes()
+                self.assertEqual(self.get(f'/api/runs?run_id={payload["run_id"]}'), payload)
+                self.assertEqual(path.read_bytes(), original)
+
+    def test_retry_uses_original_fits_and_saves_separately(self):
+        stored = self.root / "data" / "uploads" / "stored.fits"
+        stored.parent.mkdir(parents=True)
+        stored.write_bytes(b"observed")
+        previous = self.payload()
+        previous["fits_file_used"] = str(stored)
+        previous["upload_audit"] = {"sha256": "original"}
+        previous["periodogram"] = {"tls": {"is_available": False, "reason": "fap.csv not found"}}
+        previous["chart_data"]["periodogram"] = {"tls": {"available": False, "refresh_attempted": True}}
+        save_run(self.root, previous, "original.fits")
+        url = f'/api/vet?candidate_id={previous["candidate_id"]}&retry_run_id={previous["run_id"]}'
+        with patch("astrovet.ui.server.PROJECT_ROOT", self.root), \
+             patch("astrovet.ui.server.audit_lightcurve_fits", return_value={"sha256": "changed"}) as audit, \
+             patch.object(AstrovetDashboardHandler, "_execute_vetting", return_value=self.payload()) as vet:
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                self.get(url)
+            self.assertEqual(error.exception.code, 400)
+            vet.assert_not_called()
+            audit.return_value = previous["upload_audit"]
+            result = self.get(url)
+            self.assertEqual(vet.call_args.kwargs["fits_file"], str(stored))
+            self.assertIsNone(vet.call_args.kwargs["period"])
+        self.assertEqual(result["retry_of"], previous["run_id"])
+        self.assertNotEqual(result["run_id"], previous["run_id"])
+        self.assertEqual(result["input_filename"], "original.fits")
+        self.assertEqual(load_run(self.root, previous["run_id"]), previous)
+        self.assertEqual(load_run(self.root, result["run_id"]), result)
+
     def test_selected_server_file_run_is_saved(self):
         fits_file = self.root / "observed.fits"
         fits_file.write_bytes(b"observed")

@@ -551,7 +551,7 @@ def periodogram_search_cmd(
         else:
             click.secho(f"  TLS Unavailable: {tls.get('reason')}", fg="yellow")
 
-    if run_bls and run_tls:
+    if run_bls and run_tls and res.get("period_agreement") is not None:
         click.secho("\n--- Algorithm Agreement ---", bold=True)
         agree_str = "YES (Consistent)" if res.get("period_agreement") else "NO (Discrepant)"
         click.echo(f"  BLS vs TLS Agreement: {agree_str} (Diff: {res.get('period_agreement_diff_percent', 'N/A')}%)")

@@ -8,6 +8,7 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 import numpy as np
 
 from astrovet.views.periodogram import (
@@ -166,8 +167,31 @@ class TestPeriodogramAnalysis(unittest.TestCase):
         self.assertGreater(res["transit_count"], 0)
         self.assertTrue(res["compared_to_ephemeris"])
         self.assertTrue(res["is_period_match"])
-        self.assertIn("model_folded_phase", res)
-        self.assertIn("model_folded_flux", res)
+        for x, y in (("folded_phase", "folded_y"), ("model_folded_phase", "model_folded_flux")):
+            self.assertTrue(res[x])
+            self.assertEqual(len(res[x]), len(res[y]))
+            self.assertLess(min(res[y]), 0.999)
+        self.assertTrue(res["provenance"]["version"])
+
+    def test_missing_tls_does_not_imply_disagreement(self) -> None:
+        res = run_periodicity_search(self.time, self.flux, self.flux_err, run_tls=False)
+        self.assertTrue(res["bls"]["is_available"])
+        self.assertIsNone(res["period_agreement"])
+        self.assertEqual(res["recovered_ephemeris"]["source_algorithm"], "BLS")
+
+    def test_bls_only_report_does_not_export_placeholder_tls_image(self) -> None:
+        failure = {"is_available": False, "reason": "TLS computation failed: fap.csv not found"}
+        with tempfile.TemporaryDirectory() as tmp_dir, \
+             patch("astrovet.views.periodogram.compute_tls_periodogram", return_value=failure):
+            report = vet_and_generate_report(
+                candidate_id="999999999-1-S23", output_dir=tmp_dir, allow_synthetic=True,
+                search_periods=True, period=2.5, epoch=1928.0, duration=2.0,
+            )
+            folder = report["plot_file"].parent
+            self.assertTrue((folder / "999999999-1-S23_panel_3_periodogram.png").is_file())
+            self.assertFalse((folder / "999999999-1-S23_panel_4_tls.png").exists())
+            self.assertFalse(report["chart_data"]["tls_profile"]["available"])
+            self.assertNotIn("BLS_TLS_PERIOD_DISAGREEMENT", report["prediction"].reason_codes)
 
     def test_run_periodicity_search_cross_agreement(self) -> None:
         t_sub = self.time[self.time < 108.0]
@@ -217,6 +241,8 @@ class TestPeriodogramAnalysis(unittest.TestCase):
             # Verify 6-panel diagnostic plot was created
             self.assertTrue(rep["plot_file"].is_file())
             self.assertGreater(rep["plot_file"].stat().st_size, 5000)
+            self.assertTrue(rep["chart_data"]["tls_profile"]["available"])
+            self.assertTrue((rep["plot_file"].parent / "999999999-1-S23_panel_4_tls.png").is_file())
 
 
 if __name__ == "__main__":

@@ -519,7 +519,8 @@ def run_periodicity_search(
     )
 
     # Determine cross-algorithm agreement
-    period_agreement = False
+    # With only one result there is no comparison to flag as a disagreement.
+    period_agreement = None
     agreement_diff_pct = None
     if bls_res.get("is_available") and tls_res.get("is_available"):
         p_bls = bls_res["best_period_days"]

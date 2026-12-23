@@ -198,8 +198,9 @@ def generate_candidate_diagnostic_plot(
             ax4.legend(loc="lower right", fontsize=8)
             ax4.grid(True, linestyle="--", alpha=0.5)
         else:
-            # Fallback if TLS folded curve not available
-            ax4.text(0.5, 0.5, "TLS Phase Fold Unavailable", horizontalalignment='center', verticalalignment='center', transform=ax4.transAxes)
+            ax4.set_axis_off()
+            ax4.text(0.5, 0.5, "No TLS profile for this run.\nSee the period search results for details.",
+                     ha="center", va="center", transform=ax4.transAxes)
             ax4.set_title("TLS Phase-Folded Profile")
 
         row_offset = 2
@@ -247,10 +248,9 @@ def generate_candidate_diagnostic_plot(
         (f"{candidate_id}_panel_2_folded.png", ax2),
     ]
     if has_periodogram:
-        panel_axes.extend([
-            (f"{candidate_id}_panel_3_periodogram.png", ax3),
-            (f"{candidate_id}_panel_4_tls.png", ax4),
-        ])
+        panel_axes.append((f"{candidate_id}_panel_3_periodogram.png", ax3))
+        if ax4.has_data():
+            panel_axes.append((f"{candidate_id}_panel_4_tls.png", ax4))
     panel_axes.extend([
         (f"{candidate_id}_panel_5_odd_even.png", ax_odd),
         (f"{candidate_id}_panel_6_secondary.png", ax_sec),
@@ -262,41 +262,6 @@ def generate_candidate_diagnostic_plot(
         except Exception:
             pass
 
-    plt.close(fig)
-    return out_p
-
-
-def generate_tls_profile_plot(tls: Dict[str, Any], output_path: str | Path) -> Path:
-    """Render the TLS phase profile independently for migrated saved runs."""
-    out_p = Path(output_path)
-    out_p.parent.mkdir(parents=True, exist_ok=True)
-    fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
-    phase = np.asarray(tls.get("folded_phase") or [], dtype=float)
-    flux = np.asarray(tls.get("folded_y") or [], dtype=float)
-    valid = np.isfinite(phase) & np.isfinite(flux)
-    if np.any(valid):
-        centered = phase[valid] - 0.5
-        order = np.argsort(centered)
-        ax.plot(centered[order], flux[valid][order], "k.", alpha=0.28, markersize=2, label="Folded Flux")
-        model_phase = np.asarray(tls.get("model_folded_phase") or [], dtype=float)
-        model_flux = np.asarray(tls.get("model_folded_flux") or [], dtype=float)
-        model_valid = np.isfinite(model_phase) & np.isfinite(model_flux)
-        if np.any(model_valid):
-            model_centered = model_phase[model_valid] - 0.5
-            model_order = np.argsort(model_centered)
-            ax.plot(model_centered[model_order], model_flux[model_valid][model_order], "r-", linewidth=2,
-                    label=f"TLS Model (Depth={tls.get('best_depth_ppm', 0):.0f} ppm)")
-        ax.set_xlim(-0.1, 0.1)
-        ax.set_xlabel("Phase relative to T0")
-        ax.set_ylabel("Normalized Flux")
-        ax.legend(loc="lower right", fontsize=8)
-        ax.grid(True, linestyle="--", alpha=0.5)
-        ax.set_title(f"TLS Phase-Folded Transit (SDE={tls.get('sde', 0):.1f}, Odd/Even={tls.get('odd_even_mismatch', 'N/A')})")
-    else:
-        ax.text(0.5, 0.5, "TLS Phase Fold Unavailable", ha="center", va="center", transform=ax.transAxes)
-        ax.set_title("TLS Phase-Folded Profile")
-    fig.tight_layout()
-    fig.savefig(out_p, bbox_inches="tight")
     plt.close(fig)
     return out_p
 

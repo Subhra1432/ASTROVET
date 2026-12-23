@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import math
+import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -12,7 +14,8 @@ def _read_json(path: Path) -> Optional[Dict[str, Any]]:
     if not path.is_file():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
     except Exception:
         return None
 
@@ -46,10 +49,35 @@ def _aggregate_injection_trials(trials: List[Dict[str, Any]], key: str) -> Dict[
     return out
 
 
+def _benchmark_dir(report_root: Path, project_root: Path) -> Path:
+    # The EXE's benchmark is immutable. A user's saved runs live elsewhere.
+    if not getattr(sys, "frozen", False) and (report_root / "frozen_model_host_bootstrap_v3.json").is_file():
+        return report_root
+    return project_root / "artifacts" / "reports"
+
+
+def _recent_inputs(report_root: Path) -> list[dict]:
+    """Show each candidate once, using its latest measured fit and score."""
+    try:
+        runs = json.loads((report_root / "_session_runs.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    latest = {}
+    for row in runs if isinstance(runs, list) else []:
+        if not isinstance(row, dict) or not isinstance(row.get("candidate_id"), str) or not row["candidate_id"]:
+            continue
+        if not all(isinstance(row.get(k), (int, float)) and math.isfinite(row[k])
+                   for k in ("astrovet_raw_score", "transit_snr")):
+            continue
+        cid = row["candidate_id"]
+        latest.pop(cid, None)
+        latest[cid] = row
+    return list(latest.values())[-12:]
+
+
 def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str, Any]:
     """Load saved evaluation JSONs and figure metadata without retraining or running inference."""
-    canonical_reports = project_root / "artifacts" / "reports"
-    base_dir = report_root if (report_root / "frozen_model_host_bootstrap_v3.json").is_file() else canonical_reports
+    base_dir = _benchmark_dir(report_root, project_root)
 
     bootstrap_v3 = _read_json(base_dir / "frozen_model_host_bootstrap_v3.json")
     test_eval = _read_json(base_dir / "frozen_model_test_evaluation.json")
@@ -61,7 +89,7 @@ def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str,
 
     # Build injection-recovery period & duration breakdowns from saved trials
     inj_payload: Optional[Dict[str, Any]] = None
-    if inj_rec:
+    if inj_rec and all(inj_rec.get(k) for k in ("trials", "overall", "by_regime", "by_depth")):
         trials = inj_rec.get("trials") or []
         inj_payload = {
             "available": True,
@@ -111,18 +139,19 @@ def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str,
             "id": "frozen_host_bootstrap_v3",
             "label": "Frozen Fusion Test Split (Host-Bootstrap v3)",
             "split": "held_out_test",
-            "split_label": "Held-out Test Split (host-disjoint, 0 overlap)",
+            "split_label": "Held-out test",
             "threshold": (bootstrap_v3 or {}).get("threshold", 0.5),
             "sample_counts": {
                 "events": (bootstrap_v3 or {}).get("test_events") or (test_eval or {}).get("metadata", {}).get("test_sample_size"),
-                "hosts": (bootstrap_v3 or {}).get("test_hosts") or (test_eval or {}).get("metadata", {}).get("test_hosts_count"),
+                "hosts": (bootstrap_v3 or {}).get("test_hosts"),
                 "positives": (bootstrap_v3 or {}).get("positives") or (test_eval or {}).get("metadata", {}).get("positive_count"),
                 "negatives": (bootstrap_v3 or {}).get("negatives") or (test_eval or {}).get("metadata", {}).get("negative_count"),
-                "host_overlap": (bootstrap_v3 or {}).get("host_partition_overlap", 0),
+                "host_overlap": (bootstrap_v3 or {}).get("host_partition_overlap"),
             },
             "scope": (bootstrap_v3 or {}).get("scope"),
             "provenance": (bootstrap_v3 or {}).get("provenance"),
             "metrics": (bootstrap_v3 or {}).get("metrics"),
+            "resamples": (bootstrap_v3 or {}).get("valid_resamples"),
             "confusion_matrix": (bootstrap_v3 or {}).get("confusion_matrix_tn_fp_fn_tp")
             or (perf_summary or {}).get("confusion_matrix_true_rows_predicted_columns"),
             "threshold_sweep": (test_eval or {}).get("decision_threshold_sweep"),
@@ -136,7 +165,7 @@ def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str,
             "regenerate_command": "py -3.11 scripts/evaluate_frozen_model.py",
         })
 
-    if learning_curve:
+    if learning_curve and learning_curve.get("summary"):
         fusion_runs.append({
             "id": "learning_curve_toi",
             "label": "Labeled-Data Learning Curve (Train vs Validation)",
@@ -155,7 +184,7 @@ def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str,
         })
 
     legacy_runs: List[Dict[str, Any]] = []
-    if legacy_eval:
+    if legacy_eval and legacy_eval.get("test_evaluation"):
         legacy_runs.append({
             "id": "tce_split_eval",
             "label": "TCE Catalog Split Evaluation (E vs B/J)",
@@ -173,7 +202,7 @@ def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str,
     models = [
         {
             "id": "fusion_ssl_physics",
-            "name": "ASTROVET SSL + Physics Fusion (Deployed)",
+            "name": "ASTROVET · Physics + SSL",
             "checkpoint": "artifacts/models/fusion_classifier.joblib",
             "is_deployed": True,
             "task_type": "Classification-only (27 features: 11 physics + 16 SSL embeddings)",
@@ -188,7 +217,7 @@ def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str,
         },
         {
             "id": "legacy_tce_e_vs_bj",
-            "name": "Legacy Tabular TCE Baseline (Blocked from Planet Vetting)",
+            "name": "Legacy catalog · Eclipses vs noise and contact binaries",
             "checkpoint": "artifacts/models/tce_e_vs_bj_classifier.joblib",
             "is_deployed": False,
             "task_type": "Classification-only (12 tabular catalog features)",
@@ -205,6 +234,7 @@ def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str,
 
     return {
         "models": models,
+        "recent_inputs": _recent_inputs(report_root),
         "ssl_ablation": ssl_ablation,
         "robustness": {
             "injection_recovery": inj_payload,
@@ -286,7 +316,6 @@ def evaluate_uploaded_dataset(
     """Evaluate a user-uploaded labeled CSV/NPZ dataset and render fresh 4-panel figures."""
     import io
     from uuid import uuid4
-    import joblib
     import numpy as np
     import pandas as pd
     import matplotlib
@@ -308,6 +337,27 @@ def evaluate_uploaded_dataset(
 
     if not file_bytes:
         raise ValueError("Uploaded dataset file is empty.")
+    if not 0.05 <= threshold <= 0.95:
+        raise ValueError("Choose a threshold between 0.05 and 0.95.")
+    if not filename.lower().endswith((".csv", ".npz")):
+        raise ValueError("Choose a CSV or NPZ file.")
+
+    def score_features(features, names=None):
+        from astrovet.models.fusion import AstrovetFusionModel
+        model = AstrovetFusionModel.load(project_root / "artifacts/models/fusion_classifier.joblib")
+        if isinstance(features, pd.DataFrame):
+            missing = [name for name in model.feature_names if name not in features.columns]
+            if missing:
+                raise ValueError("Provide a score column or all model features. Missing: " + ", ".join(missing[:6]))
+            features = features[model.feature_names].to_numpy(dtype=float)
+        if names is not None and names.tolist() != model.feature_names:
+            raise ValueError("The feature order differs from the saved model.")
+        if features.ndim != 2 or features.shape[1] != len(model.feature_names) or not np.isfinite(features).all():
+            raise ValueError(f"Expected {len(model.feature_names)} finite feature columns per example.")
+        raw = model.classifier.predict_proba(model.feature_scaler.transform(features))[:, 1]
+        if model.calibrator is None:
+            raise ValueError("The saved fusion model is missing its calibrator.")
+        return model.calibrator.calibrate_batch(raw)
 
     lower_name = (filename or "").lower()
     y_true_list: List[int] = []
@@ -315,11 +365,13 @@ def evaluate_uploaded_dataset(
     source_mode = ""
 
     if lower_name.endswith(".npz"):
-        npz = np.load(io.BytesIO(file_bytes), allow_pickle=True)
+        npz = np.load(io.BytesIO(file_bytes), allow_pickle=False)
         y_key = next((k for k in ("y", "y_true", "labels") if k in npz.files), None)
         if y_key is None:
             raise ValueError("NPZ dataset must contain 'y', 'y_true', or 'labels'.")
         raw_y = npz[y_key]
+        if raw_y.ndim != 1:
+            raise ValueError("NPZ labels must be a one-dimensional array.")
         valid_idx = []
         for idx, v in enumerate(raw_y):
             lbl = _parse_binary_label(v)
@@ -330,17 +382,17 @@ def evaluate_uploaded_dataset(
             raise ValueError("Dataset must contain both positive (1/CP/KP) and negative (0/FP/FA) labels.")
         if "y_score" in npz.files or "scores" in npz.files:
             sk = "y_score" if "y_score" in npz.files else "scores"
-            y_score_arr = np.asarray(npz[sk], dtype=float)[valid_idx]
+            scores = np.asarray(npz[sk], dtype=float)
+            if scores.shape != raw_y.shape:
+                raise ValueError("Provide one score for each label.")
+            y_score_arr = scores[valid_idx]
             source_mode = "Precomputed scores in NPZ"
         elif "X" in npz.files:
-            bundle = joblib.load(project_root / "artifacts" / "models" / "fusion_classifier.joblib")
-            clf = bundle["classifier"]
-            scaler = bundle.get("feature_scaler")
-            X = np.asarray(npz["X"], dtype=float)[valid_idx]
-            if scaler is not None:
-                X = scaler.transform(X)
-            y_score_arr = clf.predict_proba(X)[:, 1]
-            source_mode = "Scored live with fusion_classifier.joblib"
+            X = np.asarray(npz["X"], dtype=float)
+            if X.ndim != 2 or len(X) != len(raw_y):
+                raise ValueError("Provide one feature row for each label.")
+            y_score_arr = score_features(X[valid_idx], npz.get("feature_names"))
+            source_mode = "Calibrated fusion model"
         else:
             raise ValueError("NPZ dataset must include 'X' feature matrix or 'y_score' vector.")
     else:
@@ -366,23 +418,13 @@ def evaluate_uploaded_dataset(
                 raise ValueError(f"Score column '{score_col}' contains non-numeric or missing values.")
             source_mode = f"Precomputed scores from column '{score_col}'"
         else:
-            bundle = joblib.load(project_root / "artifacts" / "models" / "fusion_classifier.joblib")
-            feat_names = bundle.get("feature_names") or []
-            missing = [f for f in feat_names if f not in df.columns]
-            if missing:
-                raise ValueError(
-                    "CSV needs either a score column ('y_score', 'score', 'probability') "
-                    f"or the fusion model feature columns. Missing: {', '.join(missing[:6])}"
-                )
-            X = df[feat_names].to_numpy(dtype=float)
-            scaler = bundle.get("feature_scaler")
-            if scaler is not None:
-                X = scaler.transform(X)
-            y_score_arr = bundle["classifier"].predict_proba(X)[:, 1]
-            source_mode = "Scored live with fusion_classifier.joblib"
+            y_score_arr = score_features(df)
+            source_mode = "Calibrated fusion model"
 
     y_true = np.asarray(y_true_list, dtype=int)
-    y_score = np.clip(np.asarray(y_score_arr, dtype=float), 0.0, 1.0)
+    y_score = np.asarray(y_score_arr, dtype=float)
+    if not np.isfinite(y_score).all() or np.any((y_score < 0) | (y_score > 1)):
+        raise ValueError("Scores must be numbers between 0 and 1.")
     y_pred = (y_score >= threshold).astype(int)
 
     roc_auc = float(roc_auc_score(y_true, y_score))
@@ -395,8 +437,8 @@ def evaluate_uploaded_dataset(
     brier = float(brier_score_loss(y_true, y_score))
     cm = confusion_matrix(y_true, y_pred, labels=[0, 1]).tolist()
 
-    # Calibration ECE (8 bins)
-    n_bins = 8
+    # Match the ten equal-width bins used by the frozen benchmark.
+    n_bins = 10
     edges = np.linspace(0.0, 1.0, n_bins + 1)
     ece = 0.0
     bin_x, bin_y, bin_err = [], [], []
@@ -526,66 +568,68 @@ def render_live_eval_chart_png(
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    canonical_reports = project_root / "artifacts" / "reports"
-    base_dir = report_root if (report_root / "frozen_model_host_bootstrap_v3.json").is_file() else canonical_reports
-
+    base_dir = _benchmark_dir(report_root, project_root)
     fig = None
     try:
         if chart_type == "session_overview":
-            session_log = report_root / "_session_runs.json"
-            runs = []
-            if session_log.is_file():
-                try:
-                    runs = json.loads(session_log.read_text(encoding="utf-8"))
-                except Exception:
-                    runs = []
-            valid = [r for r in (runs or []) if r.get("astrovet_raw_score") is not None]
-            if not valid:
-                fig, ax = plt.subplots(figsize=(9, 3.6), dpi=140)
-                ax.text(0.5, 0.5, "No FITS candidates analyzed yet in this session.\nAnalyze a FITS file in Candidate Review to populate live session charts.",
-                        ha="center", va="center", fontsize=11, color="#334155")
-                ax.set_axis_off()
-            else:
-                recent = valid[-12:]
-                labels = [str(r["candidate_id"])[:16] for r in recent]
-                scores = [float(r["astrovet_raw_score"]) * 100.0 for r in recent]
-                snrs = [float(r.get("transit_snr") or 0.0) for r in recent]
-                hl = candidate_id or recent[-1]["candidate_id"]
-                colors = ["#2563eb" if r["candidate_id"] == hl else "#94a3b8" for r in recent]
-                fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.4), dpi=150)
-                fig.suptitle(f"Live Session Evaluation ({len(recent)} FITS runs | Active: {hl})", fontsize=12, fontweight="bold")
-                x = np.arange(len(recent))
-                ax1.bar(x, scores, color=colors)
-                ax1.axhline(50.0, color="#dc2626", linestyle="--", linewidth=1, label="Threshold 50%")
-                ax1.set_xticks(x); ax1.set_xticklabels(labels, rotation=30, ha="right", fontsize=8)
-                ax1.set_ylim(0, 105); ax1.set_ylabel("ASTROVET Score (/ 100)")
-                ax1.set_title("ASTROVET Score by Analyzed Input"); ax1.legend(fontsize=8); ax1.grid(True, axis="y", alpha=0.25)
-                ax2.bar(x, snrs, color=colors)
-                ax2.set_xticks(x); ax2.set_xticklabels(labels, rotation=30, ha="right", fontsize=8)
-                ax2.set_ylabel("Transit Fit SNR"); ax2.set_title("Transit Fit SNR by Analyzed Input")
-                ax2.grid(True, axis="y", alpha=0.25)
+            recent = _recent_inputs(report_root)
+            if not recent:
+                raise ValueError("There are no measured candidates yet.")
+            labels = [r["candidate_id"] for r in recent]
+            colors = ["#0f937f" if label == candidate_id else "#3464c6" for label in labels]
+            fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, max(2.5, 1.6 + len(labels)*.43)),
+                                           sharey=True, dpi=140)
+            for ax, field, title, factor in ((ax1, "astrovet_raw_score", "ASTROVET score out of 100", 100),
+                                             (ax2, "transit_snr", "Transit signal-to-noise ratio", 1)):
+                vals = [r[field]*factor for r in recent]
+                bars = ax.barh(labels, vals, height=.58, color=colors)
+                ax.bar_label(bars, fmt="%.1f", padding=4, fontsize=9)
+                ax.set_title(title, pad=12, fontsize=11)
+                ax.set_xlim(0, 112 if factor == 100 else max(1, max(vals)*1.2))
+                ax.grid(axis="x", alpha=.18)
+                ax.spines[["top", "right"]].set_visible(False)
 
         elif chart_type == "frozen_metrics_ci":
             boot = _read_json(base_dir / "frozen_model_host_bootstrap_v3.json") or {}
             metrics = boot.get("metrics") or {}
-            keys = ["roc_auc", "pr_auc", "accuracy", "balanced_accuracy", "precision", "recall", "f1"]
-            names = ["ROC-AUC", "PR-AUC", "Accuracy", "Bal Acc", "Precision", "Recall", "F1"]
-            vals = [float(metrics[k]["point_estimate"]) for k in keys if k in metrics]
-            lows = [float(metrics[k]["point_estimate"]) - float(metrics[k]["lower_95"]) for k in keys if k in metrics]
-            highs = [float(metrics[k]["upper_95"]) - float(metrics[k]["point_estimate"]) for k in keys if k in metrics]
-            lbls = [n for k, n in zip(keys, names) if k in metrics]
-            fig, ax = plt.subplots(figsize=(10, 4.5), dpi=150)
-            y = np.arange(len(lbls))
-            ax.errorbar(vals, y, xerr=[lows, highs], fmt="o", color="#2563eb", ecolor="#60a5fa", capsize=4, markersize=6)
-            ax.set_yticks(y); ax.set_yticklabels(lbls)
-            ax.set_xlim(0.45, 1.0)
-            ax.set_xlabel("Score (with 95% Host-Cluster Bootstrap CI)")
-            ax.set_title(f"Held-Out TOI Test Metrics (n={boot.get('test_events', '?')} events, {boot.get('test_hosts', '?')} hosts)")
-            ax.grid(True, axis="x", alpha=0.25)
+            groups = (
+                ("Higher is better", "#2361ba", [
+                    ("accuracy", "Accuracy"), ("balanced_accuracy", "Balanced accuracy"),
+                    ("precision", "Precision"), ("recall", "Recall"), ("f1", "F1 score"),
+                    ("roc_auc", "ROC-AUC"), ("pr_auc", "Average precision")]),
+                ("Lower is better", "#b45309", [
+                    ("brier_score", "Brier score"), ("expected_calibration_error", "Calibration error")]),
+            )
+            if not boot.get("test_events") or not boot.get("test_hosts"):
+                raise ValueError("Missing test split.")
+            fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), dpi=145, gridspec_kw={"width_ratios": [1.65, 1]})
+            for ax, (title, color, items) in zip(axes, groups):
+                y = np.arange(len(items))[::-1]
+                for row, (key, _) in zip(y, items):
+                    m = metrics[key]
+                    lo, hi, point = m["lower_95"], m["upper_95"], m["point_estimate"]
+                    if not all(math.isfinite(v) for v in (lo, hi, point)) or hi < lo:
+                        raise ValueError("Invalid metric interval.")
+                    # Percentile intervals need not contain the sample estimate (e.g. ECE).
+                    ax.hlines(row, lo, hi, color=color, linewidth=2.2)
+                    ax.vlines([lo, hi], row-.08, row+.08, color=color, linewidth=1.4)
+                    ax.scatter(point, row, s=55, color=color, edgecolors="white", zorder=3)
+                    ax.annotate(f"{point:.3f}", (point, row), xytext=(0, 9),
+                                textcoords="offset points", ha="center", fontsize=9, color=color)
+                ax.set_yticks(y, [label for _, label in items], fontsize=9)
+                ax.set_ylim(-.6, len(items)-.15)
+                ax.set_xlim(0, 1)
+                ax.set_title(title, fontsize=11, color=color, pad=10)
+                ax.spines[["top", "right", "left"]].set_visible(False)
+                ax.grid(axis="x", alpha=.2)
+            fig.suptitle(f"Test results for {boot['test_events']} signals from {boot['test_hosts']} stars",
+                         fontsize=13, fontweight="bold")
 
         elif chart_type == "threshold_tradeoff":
             te = _read_json(base_dir / "frozen_model_test_evaluation.json") or {}
             sweep = sorted((te.get("decision_threshold_sweep") or {}).values(), key=lambda x: x["threshold"])
+            if len(sweep) < 2:
+                raise ValueError("Missing threshold results.")
             th = [p["threshold"] for p in sweep]
             fig, ax = plt.subplots(figsize=(10, 4.4), dpi=150)
             ax.plot(th, [p["precision"] for p in sweep], "o-", color="#2563eb", label="Precision")
@@ -598,6 +642,8 @@ def render_live_eval_chart_png(
         elif chart_type == "learning_curve":
             lc = _read_json(base_dir / "research_figures" / "training_data_learning_curve.json") or {}
             rows = lc.get("summary") or []
+            if not rows:
+                raise ValueError("Missing training measurements.")
             fr = [r["fraction_of_original_training_hosts"] * 100 for r in rows]
             fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.3), dpi=150)
             fig.suptitle("Labeled-Data Learning Curve (Frozen SSL Encoder, 10 Repeats)", fontsize=12, fontweight="bold")
@@ -615,6 +661,8 @@ def render_live_eval_chart_png(
         elif chart_type == "injection_depth":
             inj = _read_json(base_dir / "injection_recovery_paired_v2.json") or {}
             by_d = sorted((inj.get("by_depth") or {}).items(), key=lambda kv: float(kv[0]))
+            if not by_d:
+                raise ValueError("Missing depth measurements.")
             depths = [float(k) for k, _ in by_d]
             fig, ax = plt.subplots(figsize=(10, 4.4), dpi=150)
             ax.plot(depths, [v["blind_bls_new_signal_recovery_fraction"] for _, v in by_d], "o-", color="#2563eb", label="Blind BLS Recovery")
@@ -629,6 +677,8 @@ def render_live_eval_chart_png(
             trials = inj.get("trials") or []
             by_p = _aggregate_injection_trials(trials, "period_days")
             by_dur = _aggregate_injection_trials(trials, "duration_hours")
+            if not by_p or not by_dur:
+                raise ValueError("Missing trial data.")
             fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.2), dpi=150)
             fig.suptitle("Blind BLS Injection-Recovery by Period & Duration", fontsize=12, fontweight="bold")
             pk = list(by_p.keys()); dk = list(by_dur.keys())
@@ -638,9 +688,7 @@ def render_live_eval_chart_png(
             ax2.set_xlabel("Injected Duration (hours)"); ax2.set_ylabel("Recovery Fraction"); ax2.set_ylim(0, 1.05); ax2.grid(True, axis="y", alpha=0.25)
 
         else:
-            fig, ax = plt.subplots(figsize=(8, 3), dpi=120)
-            ax.text(0.5, 0.5, f"Unknown chart type: {chart_type}", ha="center", va="center")
-            ax.set_axis_off()
+            raise ValueError("Unknown evaluation chart.")
 
         fig.tight_layout()
         buf = io.BytesIO()
@@ -651,14 +699,75 @@ def render_live_eval_chart_png(
             plt.close(fig)
 
 
-def run_live_reproducibility_proof(project_root: Path, report_root: Path) -> Dict[str, Any]:
-    """Execute real ASTROVET evaluation & figure scripts live and return verifiable proof."""
-    import subprocess
-    import sys
+def _verify_benchmark(project_root: Path, report_root: Path, evaluation_root: Path) -> Dict[str, Any]:
+    """Verify packaged data in process. A frozen sys.executable is not a Python CLI."""
+    import hashlib
     import time
 
+    start = time.perf_counter()
+    base = _benchmark_dir(report_root, evaluation_root)
+    published = _read_json(base / "frozen_model_host_bootstrap_v3.json")
+    if not published or not published.get("metrics"):
+        raise ValueError("The saved test results are missing.")
+    model_path = project_root / "artifacts/models/fusion_classifier.joblib"
+    sha = hashlib.sha256(model_path.read_bytes()).hexdigest()
+    if sha != published["provenance"]["model"]["sha256"]:
+        raise ValueError("The installed classifier differs from the one used for the saved test.")
+    events, stars = published["test_events"], published["test_hosts"]
+    sweep = (_read_json(base / "frozen_model_test_evaluation.json") or {})["decision_threshold_sweep"]
+    if not sweep:
+        raise ValueError("Missing test thresholds.")
+    for row in sweep.values():
+        if (row["true_negatives"] + row["false_positives"] != published["negatives"]
+                or row["false_negatives"] + row["true_positives"] != published["positives"]):
+            raise ValueError("Threshold counts differ from the test split.")
+    steps = [dict(name="Check the model and test counts", command="Saved benchmark",
+                  exit_code=0, duration_sec=round(time.perf_counter()-start, 2),
+                  output=f"Classifier matches the recorded version. Checked {len(sweep)} thresholds on {events} signals from {stars} stars.")]
+    sample = evaluation_root / "verification/held_out_test.npz"
+    if not sample.is_file():
+        return {"steps": steps, "figures": [], "bootstrap_summary": None,
+                "note": "Only saved counts and the model file were checked. The test examples are unavailable for a new prediction."}
+    start = time.perf_counter()
+    result = evaluate_uploaded_dataset(sample.read_bytes(), sample.name, report_root, project_root, published["threshold"])
+    for key, recorded in published["metrics"].items():
+        actual = result["metrics"]["ece" if key == "expected_calibration_error" else key]
+        if not math.isclose(actual, recorded["point_estimate"], abs_tol=0.000051):
+            raise ValueError(f"Fresh {key} differs from the saved test result.")
+    if result["confusion_matrix"] != published["confusion_matrix_tn_fp_fn_tp"]:
+        raise ValueError("The new predictions do not reproduce the saved confusion matrix.")
+    for name, row in sweep.items():
+        for field in ("true_negatives", "false_positives", "false_negatives", "true_positives"):
+            if result["threshold_sweep"][name][field] != row[field]:
+                raise ValueError(f"Prediction counts differ at {name}.")
+    steps.append(dict(name="Score the held-out examples again", command="Calibrated classifier",
+                      exit_code=0, duration_sec=round(time.perf_counter()-start, 2),
+                      output=f"All {len(published['metrics'])} metrics match to the saved precision. Prediction counts match at all {len(sweep)} cutoffs."))
+    return {
+        "steps": steps,
+        "note": "New predictions on the original test examples. The saved uncertainty intervals were not recalculated.",
+        "figures": [{"name": "Fresh predictions", "url": result["figure_url"]}],
+        "bootstrap_summary": {
+            "test_events": events, "test_hosts": stars, "model_sha256": sha,
+            "confusion_matrix": result["confusion_matrix"],
+            "metrics": {k: {"point_estimate": v} for k, v in result["metrics"].items()},
+        },
+    }
+
+
+def run_live_reproducibility_proof(project_root: Path, report_root: Path, evaluation_root: Optional[Path] = None) -> Dict[str, Any]:
+    """Execute real ASTROVET evaluation & figure scripts live and return verifiable proof."""
+    import subprocess
+    import time
+
+    from uuid import uuid4
+
+    evaluation_root = evaluation_root or project_root
+    data_root = project_root.parent / "ASTROVET_data/artifacts/models/planet_disposition_prototype/ssl_physics_fusion"
+    if getattr(sys, "frozen", False) or not (data_root / "planet_fusion_features.npz").is_file():
+        return _verify_benchmark(project_root, report_root, evaluation_root)
     steps: List[Dict[str, Any]] = []
-    fig_out_dir = report_root / "live_proof_figs"
+    fig_out_dir = report_root / "live_proof_figs" / uuid4().hex
     fig_out_dir.mkdir(parents=True, exist_ok=True)
 
     # Step 1: Real FITS audit on TIC 1942622 (if present) or SPOC 390651552
@@ -696,13 +805,12 @@ def run_live_reproducibility_proof(project_root: Path, report_root: Path) -> Dic
                 "output": str(exc),
             })
 
-    data_root = Path(r"D:\Final Year Project\ASTROVET_data\artifacts\models\planet_disposition_prototype\ssl_physics_fusion")
     features_npz = data_root / "planet_fusion_features.npz"
     splits_json = data_root / "astrovet_ssl_physics_fusion_splits.json"
     audit_json = data_root / "planet_fusion_feature_audit.json"
     model_joblib = project_root / "artifacts" / "models" / "fusion_classifier.joblib"
     inj_json = project_root / "artifacts" / "reports" / "injection_recovery_paired_v2.json"
-    boot_out = report_root / "live_proof_bootstrap.json"
+    boot_out = fig_out_dir / "live_proof_bootstrap.json"
 
     if features_npz.is_file() and splits_json.is_file() and audit_json.is_file() and model_joblib.is_file():
         cmds = [
@@ -759,13 +867,13 @@ def run_live_reproducibility_proof(project_root: Path, report_root: Path) -> Dic
             "command": "scripts/evaluate_frozen_model.py",
             "exit_code": 1,
             "duration_sec": 0.0,
-            "output": "External ASTROVET_data feature bundle not found at D:\\Final Year Project\\ASTROVET_data\\...",
+            "output": "The external feature bundle, split manifest, audit or model file is missing.",
         })
 
     boot_data = _read_json(boot_out) or {}
     stamp = int(time.time())
     figures = [
-        {"name": p.name, "url": f"/artifacts/reports/live_proof_figs/{p.name}?t={stamp}"}
+        {"name": p.name, "url": f"/artifacts/reports/live_proof_figs/{fig_out_dir.name}/{p.name}?t={stamp}"}
         for p in sorted(fig_out_dir.glob("*.png"))
     ]
     return {
