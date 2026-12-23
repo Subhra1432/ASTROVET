@@ -95,4 +95,17 @@ Run `python -m astrovet.cli --help` for all commands. To run tests, install deve
 - [Implementation status](docs/implementation_status.md)
 - [Label policy](docs/label_policy.md)
 
+## Latest release
+
+Version 1.0.1 includes the following fixes and improvements.
+
+- Windows TLS support now includes the required runtime data, so TLS phase-folded graphs and combined diagnostic sheets load correctly.
+- Older saved runs can be retried from their original FITS file when TLS was unavailable.
+- The Model test demo now shows held-out metrics, confidence intervals, confusion matrices, threshold checks, learning curves, SSL comparisons, and injection-recovery tests.
+- Windows and localhost use the same verified evaluation data and support offline model verification.
+- CSV and NPZ evaluation validates labels, scores, thresholds, feature order, and missing values.
+- Graph explanations and error messages are written for easier reading.
+
+The v1.0.0 release is retained as the original version. Use [v1.0.1](https://github.com/Subhra1432/ASTROVET/releases/tag/v1.0.1) for the current Windows build.
+
 ASTROVET is a research triage aid. Independent follow-up and expert assessment are needed before any planet confirmation.
