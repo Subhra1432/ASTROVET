@@ -18,7 +18,7 @@ $assets = @(
     '--add-data', 'data/pixel_cutouts:astrovet_assets/data/pixel_cutouts',
     '--add-data', 'artifacts/reports/research_figures:astrovet_assets/artifacts/reports/research_figures'
 )
-python -m PyInstaller --noconfirm --clean --onedir --windowed --name ASTROVET --icon assets/astrovet.ico --paths src --collect-data astrovet.ui --collect-submodules astroquery.mast --hidden-import astroquery.mast --hidden-import astroquery.mast.cutouts @assets desktop_launcher.py
+python -m PyInstaller --noconfirm --clean --onedir --windowed --name ASTROVET --icon assets/astrovet.ico --paths src --collect-data astrovet.ui --collect-submodules astroquery.mast --hidden-import astroquery.mast --hidden-import astroquery.mast.cutouts --collect-submodules transitleastsquares @assets desktop_launcher.py
 if ($LASTEXITCODE -ne 0) { throw 'Windows app build failed.' }
 
 & (Join-Path $root 'dist/ASTROVET/ASTROVET.exe') --smoke-test
