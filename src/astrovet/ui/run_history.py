@@ -62,7 +62,11 @@ def load_run(report_root: Path, run_id: str) -> dict[str, Any]:
     periodogram = chart_data.get("periodogram") or {}
     tls = periodogram.get("tls") or {}
     time_series = chart_data.get("time_series") or {}
-    if (not tls.get("is_available") and not tls.get("refresh_attempted")
+    # Only migrate real dashboard snapshots. Small synthetic payloads used by
+    # API callers/tests may also contain chart-shaped data but are not saved
+    # diagnostic reports and must remain byte-for-byte unchanged.
+    has_saved_tls_panel = bool((payload.get("panel_urls") or {}).get("diag_tls_profile"))
+    if (has_saved_tls_panel and not tls.get("is_available") and not tls.get("refresh_attempted")
             and time_series.get("time_btjd") and time_series.get("flux_cleaned")):
         tls["refresh_attempted"] = True
         try:
