@@ -63,6 +63,14 @@ def main() -> None:
             with urlopen(url + "favicon.ico", timeout=15) as response:
                 if response.status != 200 or response.headers.get_content_type() != "image/x-icon":
                     raise RuntimeError("Dashboard did not return its favicon")
+            # TLS imports several backend modules dynamically. Import them in
+            # the packaged smoke test so a Windows build cannot silently ship
+            # without the phase-folding engine.
+            from transitleastsquares import transitleastsquares as _tls
+            from transitleastsquares.backends import fused as _tls_fused
+            from transitleastsquares import core_fused as _tls_core
+            if not (_tls and _tls_fused and _tls_core):
+                raise RuntimeError("Transit Least Squares backend is unavailable")
             print(f"Desktop server check passed: {url}")
             return
         import webview
