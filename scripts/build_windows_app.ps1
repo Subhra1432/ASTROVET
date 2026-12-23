@@ -15,6 +15,7 @@ Set-Location -LiteralPath $root
 $assets = @(
     '--add-data', 'artifacts/models:astrovet_assets/artifacts/models',
     '--add-data', 'data/catalogs:astrovet_assets/data/catalogs',
+    '--add-data', 'data/pixel_cutouts:astrovet_assets/data/pixel_cutouts',
     '--add-data', 'artifacts/reports/research_figures:astrovet_assets/artifacts/reports/research_figures'
 )
 python -m PyInstaller --noconfirm --clean --onedir --windowed --name ASTROVET --icon assets/astrovet.ico --paths src --collect-data astrovet.ui --collect-submodules astroquery.mast --hidden-import astroquery.mast --hidden-import astroquery.mast.cutouts @assets desktop_launcher.py

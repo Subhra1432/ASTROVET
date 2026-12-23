@@ -15,6 +15,7 @@ from urllib.request import urlopen
 ASSET_DIRS = (
     ("artifacts/models", "artifacts/models"),
     ("data/catalogs", "data/catalogs"),
+    ("data/pixel_cutouts", "data/pixel_cutouts"),
     ("artifacts/reports/research_figures", "artifacts/reports/research_figures"),
 )
 
