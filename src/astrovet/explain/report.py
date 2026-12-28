@@ -91,7 +91,9 @@ def generate_candidate_markdown_report(
     ]
 
     # Render calibrated probability only when is_calibrated and value is present
-    if prediction.is_calibrated and prediction.calibrated_planet_like_probability is not None:
+    if prediction.score_type == "archive_v5":
+        lines.append(f"| **V5 primary** | {prediction.astrovet_raw_score:.4f} | Uncertainty unavailable | Uncalibrated |")
+    elif prediction.is_calibrated and prediction.calibrated_planet_like_probability is not None:
         calib_prov = prediction.calibration_provenance if getattr(prediction, "calibration_provenance", None) else "Calibration provenance not recorded"
         score_label = "TOI-Cohort Calibrated Planet-Like Score" if "selected TOI" in str(calib_prov) else "Calibrated Planet-Like Probability"
         lines.extend([
@@ -187,7 +189,11 @@ def generate_candidate_markdown_report(
         lines.append(f"- **Score after clipping:** `{explanation.get('raw_score_after_clipping', 'N/A')}`")
     if explanation.get("note"):
         lines.append(f"- {explanation['note']}")
-    if prediction.score_type == "fitted_fusion_score":
+    if explanation.get("fallback_reason"):
+        lines.append("- " + explanation["fallback_reason"])
+    if prediction.score_type == "archive_v5":
+        lines.append("- V5 uses archived diagnostics. The V7 cross-check uses the separate feedback encoder.")
+    elif prediction.score_type == "fitted_fusion_score":
         lines.append("- SSL embeddings are learned representations; their contribution is shown above, but it is an association learned by this research head, not direct physical evidence or causal proof.")
     else:
         lines.append("- SSL embeddings are representation features; without a trained downstream decision head, they do not independently classify a planet candidate.")
@@ -239,6 +245,7 @@ def vet_and_generate_report(
     model_artifact: Optional[str | Path] = None,
     on_stage_update: Optional[Any] = None,
     *,
+    dashboard_pair: bool = False,
     spoc_dv_table: Optional[str | Path] = None,
 ) -> dict:
     """
@@ -407,6 +414,23 @@ def vet_and_generate_report(
             for field in ("tce_period", "tce_time0bt", "tce_duration", "tce_depth")
         )
 
+    archive_event = None
+    fallback_reason = None
+    if dashboard_pair and not is_synth_lightcurve and spoc_dv_table is None:
+        from astrovet.models import dashboard_pair as pair
+        model_root = project_root / "artifacts/reports"
+        try:
+            archive_event, fallback_reason = pair.lookup(
+                model_root, req_candidate_id, raw_lc, (period, epoch, duration, depth))
+            if archive_event is not None:
+                decision = pair.primary(model_root, archive_event[0])
+                period, epoch, duration, depth = archive_event[1]
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).warning("V5 unavailable: %s", exc)
+            archive_event = None
+            fallback_reason = "V5 could not load the event or model."
+
     # 2. Ephemeris Resolution: Supplied args -> Catalog Lookup -> BLS/TLS Recovery
     eph_token = tracker.start(
         "ephemeris_resolution",
@@ -431,7 +455,7 @@ def vet_and_generate_report(
 
     eph_source = "unresolved_will_search"
     if period is not None:
-        eph_source = "spoc_dv_table" if centroid_measurements is not None else "user_supplied"
+        eph_source = "spoc_dv_table" if centroid_measurements is not None or archive_event is not None else "user_supplied"
     if resolved_period is None:
         if matched_row is not None:
             resolved_period = float(matched_row.get("Orbital Period [day]", 0.0))
@@ -783,23 +807,31 @@ def vet_and_generate_report(
         fusion_description = "CatBoost combines physics diagnostics, SSL features, and the SPOC difference-image centroid measurements."
     if fusion.provenance.get("spoc_dv_vetting_groups"):
         fusion_description = "CatBoost combines physics, learned light-curve features, and additional SPOC vetting statistics."
+    if archive_event is not None:
+        fusion_description = "V5 ranks the archived SPOC event. V7 Feedback checks the light curve separately when eligible."
     clf_token = tracker.start(
         "classification_fusion",
         "Feature Fusion, Classification & Calibration",
         fusion_description,
         rows_in=1,
     )
-    pred = fusion.predict_single(
-        candidate_id=req_candidate_id,
-        tic_id=req_tic,
-        baseline_pred=b_pred,
-        physics_diag=phys_diag,
-        ssl_embedding=emb,
-        calibrator=None,
-        run_id=run_id,
-        centroid_measurements=centroid_measurements,
-        vetting_fits_path=resolved_fits,
-    )
+    if archive_event is not None:
+        check = pair.verify(model_root, archive_event, decision, resolved_fits, raw_lc)
+        pred = pair.prediction(req_candidate_id, req_tic, decision, check, b_pred, phys_diag, run_id)
+    else:
+        pred = fusion.predict_single(
+            candidate_id=req_candidate_id,
+            tic_id=req_tic,
+            baseline_pred=b_pred,
+            physics_diag=phys_diag,
+            ssl_embedding=emb,
+            calibrator=None,
+            run_id=run_id,
+            centroid_measurements=centroid_measurements,
+            vetting_fits_path=resolved_fits,
+        )
+        if fallback_reason:
+            pred.explanation["fallback_reason"] = fallback_reason
     tracker.finish(
         clf_token,
         status="done",
@@ -811,7 +843,7 @@ def vet_and_generate_report(
             "calibrated_score": pred.calibrated_planet_like_probability,
             "is_calibrated": pred.is_calibrated,
             "triage_state": pred.triage_state.value,
-            "feature_count": len(fusion.feature_names) if fusion.feature_names else 30,
+            "feature_count": archive_event[0].shape[1] if archive_event is not None else (len(fusion.feature_names) if fusion.feature_names else 30),
         },
     )
     if is_synth_lightcurve or (b_pred and b_pred.is_synthetic):

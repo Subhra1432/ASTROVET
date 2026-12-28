@@ -101,7 +101,7 @@ class AstrovetPrediction(BaseModel):
     triage_state: TriageState = Field(..., description="Actionable triage status")
     
     # Uncertainty & OOD Flags
-    predictive_uncertainty: float = Field(..., ge=0.0, description="Total predictive uncertainty estimate")
+    predictive_uncertainty: Optional[float] = Field(None, ge=0.0, description="Total predictive uncertainty estimate")
     ood_flag: bool = Field(default=False, description="Out-Of-Distribution detection flag")
     missing_modalities: List[str] = Field(default_factory=list, description="List of unavailable data modalities")
     
