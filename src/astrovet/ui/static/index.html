@@ -1813,7 +1813,7 @@
               <div class="col-4">
                 <div class="card" style="height:100%;">
                   <div class="card-header">
-                    <h2 class="card-title">ASTROVET Pattern Score</h2>
+                    <h2 id="primaryTitle" class="card-title">ASTROVET Pattern Score</h2>
                     <span class="pill-badge badge-info">0–100</span>
                   </div>
                   <div id="valAstrovetScore" style="font-size:28px;font-weight:700;font-family:var(--font-mono);color:var(--accent);margin-bottom:6px;">N/A</div>
@@ -1825,8 +1825,8 @@
               <div class="col-4">
                 <div class="card" style="height:100%;">
                   <div class="card-header">
-                    <h2 class="card-title">Selected-TOI Follow-up Score</h2>
-                    <span class="pill-badge badge-info">% (Calibrated)</span>
+                    <h2 id="checkTitle" class="card-title">Selected-TOI Follow-up Score</h2>
+                    <span id="checkUnit" class="pill-badge badge-info">% (Calibrated)</span>
                   </div>
                   <div id="valCalibratedProb" style="font-size:28px;font-weight:700;font-family:var(--font-mono);color:var(--accent-ai);margin-bottom:4px;">N/A</div>
                   <div id="valUncertainty" style="font-size:12px;font-family:var(--font-mono);color:var(--text-muted);margin-bottom:6px;">Uncertainty: N/A</div>
@@ -2222,6 +2222,7 @@
           <div class="card-title" style="margin-bottom:10px;font-size:13.5px;">Candidate data source</div>
           <label class="field-label" for="candidateIdInput">Candidate ID (optional for uploads)</label>
           <input id="candidateIdInput" value="" class="input-control" type="text" placeholder="390651552-1-S23" style="margin-bottom:10px;" />
+          <p class="muted" style="font-size:12px">For V5 and V7, use the exact SPOC event ID and its first sector. Without an ID, uploads try event 1 for that sector.</p>
           <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin-bottom:10px;">
             <input id="retrieveMastCheck" type="checkbox" />
             <span>
@@ -3496,7 +3497,10 @@
         }
 
         // Warnings on Overview
-        const warnList = (pr.warnings && pr.warnings.length ? pr.warnings : audit.warnings) || [];
+        let warnList = (pr.warnings && pr.warnings.length ? pr.warnings : audit.warnings) || [];
+        if (data.score_explanation?.verification?.status === "disagrees") {
+          warnList = [...warnList, data.score_explanation.verification.message];
+        }
         if ($("overviewWarningsHost")) {
           $("overviewWarningsHost").innerHTML = warnList.length
             ? `<ul class="pr-warn-list">${warnList.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`
@@ -3522,11 +3526,23 @@
         $("kpiChi2Sub").textContent = phys.fit_chi2_reduced !== undefined && phys.fit_chi2_reduced !== null
           ? `red. chi² ${fmtNum(phys.fit_chi2_reduced, 2)}` : "reduced chi²";
 
+        const pair = data.score_type === "archive_v5" ? data.score_explanation : null;
+        const verification = pair?.verification;
+        const formatScore = n => n == null ? "Unavailable" : (100 * n).toFixed(2) + " / 100";
+        const primaryText = pair ? "V5 decides which signals to prioritise using archived TESS measurements. Cutoff " + formatScore(pair.primary.threshold) + "." : (data.score_explanation?.fallback_reason || "Pattern score for follow-up, not a planet probability.");
+        const checkText = verification ? verification.message + (verification.score != null ? " Cutoff " + formatScore(verification.threshold) + ". V5 remains primary." : "") : "Calibrated for the selected follow-up group when available.";
         const scoreCards = [
           ["ASTROVET pattern score", data.astrovet_raw_score == null ? "N/A" : `${(Number(data.astrovet_raw_score) * 100).toFixed(1)} / 100`, "Ranks this signal for review; it is not a planet probability."],
           ["Selected-TOI follow-up score", data.calibrated_planet_like_probability == null ? "N/A" : `${(Number(data.calibrated_planet_like_probability) * 100).toFixed(1)}%`, "Calibrated for a selected follow-up group; it does not apply to every star."],
           ["NASA ExoMiner++ reference", data.baseline_score == null ? "N/A" : `${(Number(data.baseline_score) * 100).toFixed(1)} / 100`, "Independent reference score when the catalog or service has one."],
         ];
+        if (pair) {
+          scoreCards[0] = ["V5 · Primary decision", formatScore(pair.primary.score), primaryText];
+          scoreCards[1] = ["V7 Feedback · Verification", formatScore(verification.score), checkText];
+        } else if (data.score_explanation?.fallback_reason) {
+          scoreCards[0][0] = "Light-curve fallback";
+          scoreCards[0][2] = primaryText;
+        }
         $("resultScoreSummary").innerHTML = scoreCards.map(([name,value,description]) => `<div class="score-summary-item"><span>${esc(name)}</span><strong>${esc(value)}</strong><span>${esc(description)}</span></div>`).join("");
 
         // Scores
@@ -3540,6 +3556,16 @@
           ? `${(Number(data.baseline_score) * 100).toFixed(1)} / 100` : "N/A";
         $("valBaselineMode").textContent = data.baseline_message || data.baseline_execution_mode || "Not available";
 
+        $("primaryTitle").textContent = scoreCards[0][0];
+        $("checkTitle").textContent = scoreCards[1][0];
+        $("checkUnit").textContent = pair ? "Advisory" : "% (Calibrated)";
+        $("valAstrovetScore").nextElementSibling.textContent = primaryText;
+        $("valUncertainty").nextElementSibling.textContent = checkText;
+        if (pair) {
+          $("valAstrovetScore").textContent = formatScore(pair.primary.score);
+          $("valCalibratedProb").textContent = formatScore(verification.score);
+          $("valUncertainty").textContent = verification.score == null ? "Check unavailable" : verification.selected ? "Planet-like" : "False-positive-like";
+        }
         // Verdict summary & clues
         const exp = data.score_explanation || {};
         $("verdictPlainSummary").textContent = exp.summary || exp.note || "Candidate vetting completed. Inspect the phase-folded transit and diagnostics.";

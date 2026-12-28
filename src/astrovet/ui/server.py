@@ -313,6 +313,11 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 self._send_json_error(400, f"Invalid candidate ID format: {e}")
                 return
 
+            # An explicit upload or retry always takes precedence over cached data.
+            if not fits_file:
+                from astrovet.models.dashboard_pair import cached_lightcurve
+                fits_file = cached_lightcurve(PROJECT_ROOT, cand_ident.candidate_id)
+
             # Real data verification: check local FITS or explicit online MAST retrieval
             if not fits_file:
                 local_data_root = (PROJECT_ROOT / "data" / "raw" / "mast")
@@ -843,6 +848,7 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 encoder_mode="ssl",
                 ssl_checkpoint=resolve_ssl_checkpoint(),
                 model_artifact=resolve_fusion_model(),
+                dashboard_pair=True,
                 on_stage_update=(lambda rec: update_live_job_stage(job_id, rec)) if job_id else None,
             )
             if job_id:
