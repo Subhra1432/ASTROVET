@@ -48,3 +48,7 @@ docs/*VIVA*
 docs/*.pdf
 docs/*progress_report*
 *.docx
+
+# Local dashboard logs and AppleDouble metadata
+data/ui_demo_*.log
+._*
