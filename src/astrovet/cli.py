@@ -355,6 +355,11 @@ def baseline_run_cmd(catalog: Optional[str], candidate_ids: tuple, synthetic: bo
     type=click.Path(),
     help="Optional path to a compatible fitted fusion-model bundle (.joblib); catalog E-vs-B/J artifacts are not planet-vetting models."
 )
+@click.option(
+    "--spoc-dv-table",
+    type=click.Path(exists=True, dir_okay=False),
+    help="Original SPOC DV TCE statistics CSV required by the centroid CatBoost model."
+)
 def explain_cmd(
     candidate_id: str,
     fits_file: Optional[str],
@@ -373,6 +378,7 @@ def explain_cmd(
     max_period: Optional[float],
     allow_synthetic: bool,
     model_artifact: Optional[str] = None,
+    spoc_dv_table: Optional[str] = None,
 ) -> None:
     """Run full ASTROVET vetting slice with BLS/TLS verification and generate evidence report."""
     from astrovet.explain.report import vet_and_generate_report
@@ -406,6 +412,7 @@ def explain_cmd(
             ssl_checkpoint=ssl_checkpoint,
             allow_synthetic=allow_synthetic,
             model_artifact=model_artifact,
+            spoc_dv_table=spoc_dv_table,
         )
     except FileNotFoundError as fnf_err:
         raise click.ClickException(f"{fnf_err}")
@@ -830,6 +837,111 @@ def root_train_cmd(data_path: str, artifacts_dir: str, seed: int) -> None:
 
     click.echo(f"\n  Model Artifact Saved  : {res['model_artifact']}")
     click.echo(f"  Split Manifest Saved  : {res['split_manifest_file']}")
+
+
+@cli.command("pixel-vet")
+@click.option("--candidate-id", required=True)
+@click.option("--target-pixel-file", type=click.Path(exists=True, dir_okay=False, path_type=Path), required=True)
+@click.option("--spoc-dv-table", type=click.Path(exists=True, dir_okay=False, path_type=Path), required=True)
+@click.option("--base-score", type=click.FloatRange(0, 1), required=True,
+              help="Score from the ASTROVET event-check CatBoost model.")
+@click.option("--policy-file", type=click.Path(exists=True, dir_okay=False, path_type=Path), required=True)
+def pixel_vet_cmd(candidate_id, target_pixel_file, spoc_dv_table, base_score, policy_file):
+    """Localize the brightness dip and apply the saved ASTROVET pixel vetting policy."""
+    import json
+
+    from astrovet.ids import resolve_candidate_identity
+    from astrovet.models.centroid import read_dv_candidate
+    from astrovet.models.pixel_vetting import (
+        difference_image_checks, pixel_adjusted_score, read_target_pixels,
+    )
+
+    try:
+        identity = resolve_candidate_identity(candidate_id=candidate_id)
+        sector = int(identity.sector_run.upper().removeprefix("S").split("-")[0])
+        row = read_dv_candidate(spoc_dv_table, identity.candidate_id)
+        policy = json.loads(policy_file.read_text(encoding="utf-8"))
+        pixels = read_target_pixels(target_pixel_file, identity.tic_id, sector)
+    except (OSError, ValueError, KeyError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    try:
+        diagnostics = difference_image_checks(
+            pixels, float(row["tce_period"]), float(row["tce_time0bt"]), float(row["tce_duration"]) / 24,
+        )
+    except ValueError as exc:
+        diagnostics = {"status": "unavailable", "reason": str(exc)}
+    adjusted = pixel_adjusted_score(base_score, diagnostics, policy)
+    click.echo(json.dumps({
+        "candidate": identity.candidate_id, "base_score": base_score, "pixel_vetted_score": adjusted,
+        "passes_pixel_policy_threshold": adjusted >= policy["threshold"], "pixel_evidence": diagnostics,
+    }, indent=2))
+
+
+@cli.command("eclipse-vet")
+@click.option("--candidate-id", required=True)
+@click.option("--light-curve", type=click.Path(exists=True, dir_okay=False, path_type=Path), required=True)
+@click.option("--spoc-dv-table", type=click.Path(exists=True, dir_okay=False, path_type=Path), required=True)
+@click.option("--pixel-score", type=click.FloatRange(0, 1), required=True,
+              help="Pixel-vetted event-check CatBoost score for this same candidate.")
+@click.option("--policy-file", type=click.Path(exists=True, dir_okay=False, path_type=Path), required=True)
+@click.option("--gaia-table", type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="Optional matched Gaia DR3 measurements produced by collect_eclipse_gaia.py.")
+@click.option("--query-gaia", is_flag=True,
+              help="Send the TESS target coordinates to VizieR for an optional Gaia DR3 check.")
+@click.option("--recall-buffer", is_flag=True,
+              help="Use the earlier pixel workflow's 94% validation recall target.")
+def eclipse_vet_cmd(candidate_id, light_curve, spoc_dv_table, pixel_score, policy_file, gaia_table, query_gaia,
+                    recall_buffer):
+    """Screen a single-sector SPOC candidate for possible stellar eclipses."""
+    from astrovet.models.centroid import read_dv_candidate
+    from astrovet.models.dv_vetting import vetting_features
+    from astrovet.models.eclipse import binary_evidence, eclipse_adjusted_score, read_eclipse_features
+
+    try:
+        identity = resolve_candidate_identity(candidate_id=candidate_id)
+        sector = int(identity.sector_run.upper().removeprefix("S"))
+        row = read_dv_candidate(spoc_dv_table, identity.candidate_id)
+        diagnostics = read_eclipse_features(light_curve, identity.tic_id, sector, row)
+        diagnostics["dv_odd_even_depth_stat"] = vetting_features(row, ("eclipse",))["dv_odd_even_depth_stat"]
+        if gaia_table is not None and query_gaia:
+            raise ValueError("Choose one Gaia source")
+        mode = "tess_gaia" if gaia_table is not None or query_gaia else "tess"
+        policy = json.loads(policy_file.read_text(encoding="utf-8"))[mode]
+        gaia = None
+        if query_gaia:
+            from astropy.io import fits
+            from astrovet.models.eclipse_gaia import query_gaia as fetch_gaia
+
+            header = fits.getheader(light_curve)
+            coords = pd.DataFrame([{"RA_OBJ": header["RA_OBJ"], "DEC_OBJ": header["DEC_OBJ"]}])
+            try:
+                gaia = fetch_gaia(coords).iloc[0].to_dict()
+            except Exception as exc:
+                raise click.ClickException("Gaia lookup failed. Retry or omit --query-gaia for TESS only.") from exc
+        elif gaia_table is not None:
+            catalog = pd.read_csv(gaia_table, dtype={"Source": "string"}).set_index("event", verify_integrity=True)
+            gaia = catalog.loc[identity.candidate_id].to_dict()
+        cutoff = float(policy["buffered_threshold" if recall_buffer else "threshold"])
+        if not 0 <= cutoff <= 1:
+            raise ValueError("Invalid eclipse policy threshold")
+        flags = binary_evidence(diagnostics, gaia)
+        adjusted = eclipse_adjusted_score(pixel_score, flags)
+    except (OSError, TypeError, ValueError, KeyError, IndexError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps({
+        "candidate": identity.candidate_id, "mode": mode, "pixel_vetted_score": pixel_score,
+        "recall_buffer": recall_buffer,
+        "eclipse_vetted_score": adjusted, "threshold": cutoff, "passes_threshold": adjusted >= cutoff,
+        "binary_warnings": flags,
+        "gaia_rv_available": bool(gaia and all(pd.notna(gaia.get(k)) for k in ("RVamp", "o_RV", "RVgof", "RVchi2"))),
+        "gaia_velocity_range_km_s": float(gaia["RVamp"]) if gaia and pd.notna(gaia.get("RVamp")) else None,
+        "measurements": {k: float(v) if np.isfinite(v) else None for k, v in diagnostics.items()},
+        "interpretation": "Follow-up ranking only. A warning does not establish the cause or location of a dip.",
+    }, indent=2, allow_nan=False))
+
+
+from astrovet.sector_cli import verify_sectors
+cli.add_command(verify_sectors)
 
 
 def main() -> None:
