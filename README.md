@@ -6,6 +6,8 @@ ASTROVET studies how a star's brightness changes over time. It looks for repeati
 
 **Current dashboard on `main`** — V5 makes the primary decision for matched two-minute TESS SPOC events. V7 Feedback checks the light curve separately and flags disagreements for human review. These models require [local model files and event data](#enable-v5-and-v7-feedback). The [Windows v1.1.0 release](https://github.com/Subhra1432/ASTROVET/releases/tag/v1.1.0) includes the trained models and event index.
 
+[Windows download](#windows-desktop-app) · [Run from source](#get-started) · [Read a result](#understand-the-result) · [Research results](#research-evaluation)
+
 ## Get started
 
 You need Python 3.10 or newer and a TESS SPOC or QLP light-curve file in `.fits` or `.fits.gz` format.
@@ -141,17 +143,48 @@ Run `python -m astrovet.cli --help` for all commands. To run tests, install deve
 
 ## Research evaluation
 
-The following results use the same 10,067 development events from 3,139 stars. Repeated events can belong to one star. The cohort informed model development, so these figures do not establish performance on unseen stars.
+**V5 makes the decision. V7 Feedback provides a second opinion.** V5 averages three CatBoost classifiers using 96 measurements, including transit shape, centroid shifts, Gaia astrometry and consistency across observations. V7 reprocesses the first contributing sector of the light curve and combines 16 features learned by a self-supervised encoder with physical measurements. The feedback step uses errors from held-out training folds during offline retraining. Uploading a file does not change model weights.
 
-| Scoring policy | Precision | Recall | False positives | Missed planets |
+### Matched comparison with ExoMiner++
+
+We compared 10,067 events from 3,139 stars, including 718 events labelled as confirmed or known planets. Precision measures how many selections matched a positive label. Recall measures how many of the 718 positives were selected. Counts are events, so one star can contribute several errors.
+
+| Policy | Precision | Recall | F1 | True positives | False alarms | Missed positives |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **V5 primary** | **94.93%** | **93.87%** | **94.40%** | **674** | **36** | **44** |
+| V7 replacement with V5 fallback (experimental) | 95.67% | 92.34% | 93.98% | 663 | 30 | 55 |
+| Published ExoMiner++ scores at 0.50 | 94.26% | 93.73% | 93.99% | 673 | 41 | 45 |
+
+Only 885 events had usable V7 profiles. Replacing V5 decisions on those events removed seven false alarms and introduced one. It recovered 11 positives but lost 22 others. The net cost of six fewer false alarms was **11 additional misses**, which is why the dashboard flags disagreements for review.
+
+**How strong is the comparison?** V5 recovered one more positive and produced five fewer false alarms than ExoMiner++. We resampled whole stars 5,000 times, keeping each star's events together for both models. The paired 95% intervals for V5 minus ExoMiner++ were −2.00 to +3.72 percentage points for precision and −4.17 to +4.18 for recall. Both include zero. We reviewed errors from this cohort during development, so the results do not establish superiority on unseen stars. The target of over 99% precision at 93.87% recall remains unmet.
+
+### What influenced V5 scores?
+
+We replayed all 10,067 saved scores and checked that each classifier's baseline plus its TreeSHAP contributions reproduced its raw score. The strongest features by mean absolute contribution were the fraction of the dip spent entering transit (0.815), the reduced chi-square of the transit fit (0.506) and the estimated radius across aligned events (0.505). These values describe influence on raw model scores across the sample. They are neither probabilities nor evidence that a particular candidate is a planet.
+
+### Which features helped in the earlier study?
+
+This separate experiment ranked 263 TESS Objects of Interest from 258 stars, including 153 positive events. Each logistic classifier used the same host partitions. Average precision (AP) summarises the whole ranking. The last column counts positives among the first 25 recommendations.
+
+| Inputs | Features | AP | ROC area | Positives in top 25 |
 | --- | ---: | ---: | ---: | ---: |
-| V5 primary | 94.93% | 93.87% | 36 | 44 |
-| Experimental V7 replacement with V5 fallback | 95.67% | 92.34% | 30 | 55 |
-| Published ExoMiner++ reference | 94.26% | 93.73% | 41 | 45 |
+| Catalogue measurements | 14 | 0.8754 | 0.8646 | 23 |
+| Physical diagnostics | 11 | 0.7696 | 0.6943 | 22 |
+| Self-supervised encoder | 16 | 0.8028 | 0.7655 | 23 |
+| Physical diagnostics and encoder | 27 | 0.8251 | 0.7768 | 24 |
 
-The experimental replacement applied V7 to 885 eligible events and retained V5 elsewhere. It reduced false alarms but missed 11 additional planets. The dashboard therefore uses V7 for verification only. The target of over 99% precision at 93.87% recall remains unmet.
+The combined model improved AP over physical diagnostics alone by 0.0555 (paired 95% interval 0.0077 to 0.1051). Its differences from the encoder alone and the catalogue model both had intervals spanning zero. These results describe the earlier logistic classifiers and cannot isolate the contribution of V7 to V5.
 
-See the [V5 benchmark](scripts/benchmark_archive_v5.py), [raw FITS feedback workflow](scripts/run_raw_feedback.py) and [dashboard scoring logic](src/astrovet/models/dashboard_pair.py).
+The [original three-way comparison](docs/SSL_ABLATION_RESULTS.md) and [saved results](docs/ssl_ablation_comparison.json) cover the physical, encoder and combined models. The catalogue row comes from a separate exploratory rerun. All 1,771 retained row indices matched the recorded host IDs and labels, but the current catalogue file's checksum differed from the archived one. Exact historical feature values remain unverified.
+
+### Reproduction and next validation
+
+- [V5 benchmark](scripts/benchmark_archive_v5.py) and [V5 feature definitions](src/astrovet/models/archive_v5.py)
+- [Raw FITS feedback training](scripts/train_raw_feedback.py) and [dashboard scoring logic](src/astrovet/models/dashboard_pair.py)
+- [Three-way feature comparison](scripts/compare_ssl_ablation.py) and [catalogue feature definitions](scripts/train_planet_disposition_prototype.py)
+
+The research scripts require local data and model artifacts beyond a fresh clone. The next independent test should freeze both models and cutoffs, exclude every development star, and report how many later-sector events qualify for each model alongside the matched scores.
 
 ## Previous Windows release v1.0.1
 
