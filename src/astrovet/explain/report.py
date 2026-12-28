@@ -418,7 +418,7 @@ def vet_and_generate_report(
     fallback_reason = None
     if dashboard_pair and not is_synth_lightcurve and spoc_dv_table is None:
         from astrovet.models import dashboard_pair as pair
-        model_root = project_root / "artifacts/reports"
+        model_root = Path(os.environ.get("ASTROVET_BUNDLE_ROOT", project_root)) / "artifacts/reports"
         try:
             archive_event, fallback_reason = pair.lookup(
                 model_root, req_candidate_id, raw_lc, (period, epoch, duration, depth))

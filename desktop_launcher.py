@@ -31,6 +31,7 @@ def prepare_data_root() -> Path:
         # Evaluation results belong to this build. Keep them separate from
         # writable user history, which survives upgrades.
         os.environ["ASTROVET_EVALUATION_ROOT"] = str(bundle)
+        os.environ["ASTROVET_BUNDLE_ROOT"] = str(bundle)
         for source_name, target_name in ASSET_DIRS:
             source = bundle / source_name
             if source.is_dir():
@@ -86,6 +87,26 @@ def check_evaluation(url: str) -> None:
                 raise RuntimeError(f"Missing chart: {chart}")
 
 
+def check_model_pair():
+    """Exercise frozen CatBoost and SSL inference without uploading user data."""
+    from types import SimpleNamespace
+    import numpy as np
+    from astrovet.models.dashboard_pair import lookup, primary
+    from astrovet.models.raw_feedback import score_views
+    root = Path(os.environ.get("ASTROVET_BUNDLE_ROOT", os.environ["ASTROVET_PROJECT_ROOT"])) / "artifacts/reports"
+    raw = SimpleNamespace(tic_id=38846515, sector=1, cadence_seconds=120, pipeline_origin="TESS_SPOC")
+    event, reason = lookup(root, "38846515-1-S1-2", raw, [])
+    if event is None:
+        raise RuntimeError(reason)
+    if abs(primary(root, event[0])["score"] - .9526) > .001:
+        raise RuntimeError("Unexpected V5 decision")
+    profile = np.ones((1, 205))
+    profile[:, 88:112] -= .002
+    score = score_views(root / "raw_feedback_v7/round_2", event[0], profile)[0]
+    if not 0 <= score <= 1:
+        raise RuntimeError("Invalid V7 score")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="ASTROVET Windows desktop app")
     parser.add_argument("--smoke-test", action="store_true", help="Check the dashboard and run a TLS transit search without opening a window")
@@ -107,6 +128,7 @@ def main() -> None:
             with urlopen(url + "favicon.ico", timeout=15) as response:
                 if response.status != 200 or response.headers.get_content_type() != "image/x-icon":
                     raise RuntimeError("Dashboard did not return its favicon")
+            check_model_pair()
             check_evaluation(url)
             check_tls_profile()
             print(f"Desktop server check passed: {url}")
