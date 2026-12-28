@@ -11,12 +11,15 @@ Scientific safeguards:
 from __future__ import annotations
 
 from typing import Dict, List, Optional, Tuple, Any
+from collections.abc import Mapping
 from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 
+from astrovet.models.centroid import CENTROID_FEATURE_NAMES, centroid_features, dv_candidate_id
+from astrovet.models.dv_vetting import DV_COLUMNS, vetting_features
 from astrovet.schemas.baseline import BaselinePrediction
 from astrovet.schemas.prediction import PhysicsDiagnostics, TriageState, AstrovetPrediction
 
@@ -25,7 +28,7 @@ class AstrovetFusionModel:
     """
     Late fusion architecture combining multiple diagnostic branches.
     Supports tabular pretrained classifiers, late-fusion logistic heads,
-    and probability calibration.
+    CatBoost heads, and probability calibration.
     """
 
     def __init__(self, random_state: int = 42) -> None:
@@ -77,6 +80,17 @@ class AstrovetFusionModel:
         inst.feature_names = bundle.get("feature_names", [])
         inst.is_fitted = bundle.get("is_fitted", True)
         inst.provenance = provenance
+        if provenance.get("model_type") == "ssl_physics_late_fusion_catboost":
+            from catboost import CatBoostClassifier
+
+            if (not isinstance(inst.classifier, CatBoostClassifier)
+                    or not inst.classifier.is_fitted()
+                    or inst.classifier.classes_.tolist() != [0, 1]
+                    or len(inst.feature_names) != len(set(inst.feature_names))
+                    or inst.feature_names != inst.classifier.feature_names_
+                    or inst.feature_names != provenance.get("feature_names")
+                    or inst.preprocessor is not None):
+                raise ValueError("Invalid CatBoost fusion artifact or feature schema")
         return inst
 
 
@@ -160,6 +174,9 @@ class AstrovetFusionModel:
         ssl_embedding: Optional[np.ndarray] = None,
         calibrator: Optional[Any] = None,
         run_id: str = "run_default",
+        *,
+        centroid_measurements: Optional[Mapping[str, object]] = None,
+        vetting_fits_path: Optional[Path] = None,
     ) -> AstrovetPrediction:
         """
         Run inference for a single candidate.
@@ -179,8 +196,66 @@ class AstrovetFusionModel:
             if not avail and mod not in missing_mods:
                 missing_mods.append(mod)
 
+        # The centroid model expects the verified DV row for this candidate, even
+        # when the SPOC pipeline flags the measurements in that row as unavailable.
+        centroid_values = {}
+        if self.provenance.get("requires_spoc_dv_centroids"):
+            if centroid_measurements is None:
+                raise ValueError("This model requires a verified SPOC DV row for the candidate")
+            try:
+                dv_id = dv_candidate_id(
+                    centroid_measurements["ticid"], centroid_measurements["tce_plnt_num"],
+                    centroid_measurements["sectors"],
+                )
+            except (KeyError, TypeError, ValueError, OverflowError) as exc:
+                raise ValueError("SPOC DV row must identify its TIC, TCE number and sector run") from exc
+            if dv_id != candidate_id or int(centroid_measurements["ticid"]) != tic_id:
+                raise ValueError("SPOC DV row belongs to a different candidate")
+            centroid = centroid_features(centroid_measurements)
+            centroid_values = dict(zip(CENTROID_FEATURE_NAMES, centroid.tolist()))
+            groups = self.provenance.get("spoc_dv_vetting_groups")
+            if groups:
+                missing_columns = set(DV_COLUMNS) - centroid_measurements.keys()
+                if missing_columns:
+                    raise ValueError("SPOC DV table is missing vetting columns: " + ", ".join(sorted(missing_columns)))
+                centroid_values.update(vetting_features(centroid_measurements, groups))
+            checks = self.provenance.get("extra_vetting_checks", [])
+            if checks:
+                from astrovet.models.vetting_checks import additional_dv_features, light_curve_checks
+
+                if "geometry" in checks:
+                    centroid_values.update(additional_dv_features(centroid_measurements))
+                if "events" in checks:
+                    if vetting_fits_path is None:
+                        raise ValueError("This CatBoost model requires the matching SPOC FITS for per-event checks")
+                    centroid_values.update(light_curve_checks(vetting_fits_path, centroid_measurements))
+                if "eclipses" in checks:
+                    from astrovet.models.eclipse import read_eclipse_features
+
+                    if vetting_fits_path is None:
+                        raise ValueError("Eclipse checks require a matching single-sector SPOC light curve")
+                    sector = int(centroid_measurements["sectors"].lower().removeprefix("s").split("-")[0])
+                    centroid_values.update(read_eclipse_features(
+                        vetting_fits_path, tic_id, sector, centroid_measurements))
+            if not centroid[3] and not centroid[7]:
+                missing_mods.append("spoc_dv_centroids")
+
         # Active calibrator: explicit parameter takes priority, then instance-level calibrator
         active_calibrator = calibrator if calibrator is not None else self.calibrator
+
+        is_catboost = self.provenance.get("model_type") == "ssl_physics_late_fusion_catboost"
+
+        model_version = "astrovet_0.1.0"
+        if is_catboost:
+            model_version += "_catboost"
+            if self.provenance.get("requires_spoc_dv_centroids"):
+                model_version += "_centroids"
+                if self.provenance.get("spoc_dv_vetting_groups"):
+                    model_version += "_dv_vetting"
+                if self.provenance.get("extra_vetting_checks"):
+                    model_version += "_event_checks"
+                    if "eclipses" in self.provenance["extra_vetting_checks"]:
+                        model_version += "_eclipses"
 
         # Compute raw score
         explanation: Dict[str, Any]
@@ -211,8 +286,9 @@ class AstrovetFusionModel:
                     "note": "The configured preprocessor transforms inputs; no aligned feature mapping is available for a safe attribution.",
                 }
             else:
-                if self.feature_scaler is not None:
+                if self.feature_scaler is not None or is_catboost:
                     name_to_value = dict(zip(feat_names, feat_vec.tolist()))
+                    name_to_value.update(centroid_values)
                     missing_features = [name for name in self.feature_names if name not in name_to_value]
                     if missing_features:
                         raise ValueError(
@@ -221,19 +297,31 @@ class AstrovetFusionModel:
                     model_vec = np.asarray(
                         [name_to_value[name] for name in self.feature_names], dtype=np.float32
                     ).reshape(1, -1)
-                    model_vec = self.feature_scaler.transform(model_vec)
+                    if self.feature_scaler is not None:
+                        model_vec = self.feature_scaler.transform(model_vec)
                 else:
                     # Backward compatibility for pre-existing, unscaled fusion bundles.
                     model_vec = feat_vec.reshape(1, -1)
                 raw_prob = float(self.classifier.predict_proba(model_vec)[0, 1])
                 score_type = "fitted_fusion_score"
-                coef = np.asarray(self.classifier.coef_[0], dtype=float)
-                names = self.feature_names if len(self.feature_names) == len(coef) else feat_names
-                contributions = coef * model_vec.reshape(-1)
-                intercept = float(self.classifier.intercept_[0])
+                if is_catboost:
+                    from catboost import Pool
+
+                    shap = self.classifier.get_feature_importance(
+                        Pool(model_vec, feature_names=self.feature_names), type="ShapValues", thread_count=1,
+                    )[0]
+                    contributions, intercept = shap[:-1], float(shap[-1])
+                    names = self.feature_names
+                    basis = "tree_shap_raw_logit_contributions"
+                else:
+                    coefficients = np.asarray(self.classifier.coef_[0], dtype=float)
+                    names = self.feature_names if len(self.feature_names) == len(coefficients) else feat_names
+                    contributions = coefficients * model_vec.reshape(-1)
+                    intercept = float(self.classifier.intercept_[0])
+                    basis = "additive_logistic_logit_contributions"
                 ranked = sorted(zip(names, contributions.tolist()), key=lambda item: abs(item[1]), reverse=True)
                 explanation = {
-                    "basis": "additive_logistic_logit_contributions",
+                    "basis": basis,
                     "intercept": intercept,
                     "logit_reconstruction": float(intercept + np.sum(contributions)),
                     "top_contributions": [
@@ -354,7 +442,7 @@ class AstrovetFusionModel:
             reason_codes=reason_codes,
             explanation=explanation,
             is_synthetic=is_synth,
-            model_version="astrovet_0.1.0",
+            model_version=model_version,
             run_id=run_id,
         )
 

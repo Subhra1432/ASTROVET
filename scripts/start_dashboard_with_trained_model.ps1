@@ -1,10 +1,11 @@
 [CmdletBinding()]
-param([int]$Port = 8080)
+param([int]$Port = 8080, [string]$ModelArtifact)
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $DataRoot = 'D:\Final Year Project\ASTROVET_data\artifacts\models\planet_disposition_prototype'
 $SslCheckpoint = Join-Path $DataRoot 'ssl_encoder_trainhosts_v1.npz'
 $FusionModel = Join-Path $DataRoot 'ssl_physics_fusion\astrovet_ssl_physics_fusion_research.joblib'
+if ($ModelArtifact) { $FusionModel = (Resolve-Path -LiteralPath $ModelArtifact).Path }
 foreach ($RequiredPath in @($SslCheckpoint, $FusionModel)) {
     if (-not (Test-Path -LiteralPath $RequiredPath -PathType Leaf)) {
         throw "Required trained artifact is missing: $RequiredPath"

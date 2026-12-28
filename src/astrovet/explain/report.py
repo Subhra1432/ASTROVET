@@ -238,6 +238,8 @@ def vet_and_generate_report(
     synthetic_fixture_ok: bool = False,
     model_artifact: Optional[str | Path] = None,
     on_stage_update: Optional[Any] = None,
+    *,
+    spoc_dv_table: Optional[str | Path] = None,
 ) -> dict:
     """
     End-to-end programmatic pipeline for candidate vetting and report generation.
@@ -386,6 +388,25 @@ def vet_and_generate_report(
         "Not available — ASTROVET does not run an outlier-removal or sigma-clipping stage.",
     )
 
+    centroid_measurements = None
+    if spoc_dv_table is not None:
+        from astrovet.models.centroid import read_dv_candidate
+
+        if (is_synth_lightcurve or raw_lc.pipeline_origin != "TESS_SPOC"
+                or raw_lc.tic_id != req_tic or raw_lc.cadence_seconds is None
+                or abs(raw_lc.cadence_seconds - 120) > 5):
+            raise ValueError("SPOC DV centroids require a matching observed two-minute SPOC light curve")
+        sector_start, _, sector_end = req_sec.upper().removeprefix("S").partition("-")
+        if raw_lc.sector is None or not int(sector_start) <= raw_lc.sector <= int(sector_end or sector_start):
+            raise ValueError("The light curve sector lies outside the SPOC DV search run")
+        if any(value is not None for value in (period, epoch, duration, depth)):
+            raise ValueError("The SPOC DV table supplies the ephemeris for this run")
+        centroid_measurements = read_dv_candidate(spoc_dv_table, req_candidate_id)
+        period, epoch, duration, depth = (
+            float(centroid_measurements[field])
+            for field in ("tce_period", "tce_time0bt", "tce_duration", "tce_depth")
+        )
+
     # 2. Ephemeris Resolution: Supplied args -> Catalog Lookup -> BLS/TLS Recovery
     eph_token = tracker.start(
         "ephemeris_resolution",
@@ -408,7 +429,9 @@ def vet_and_generate_report(
     ruwe = 1.0
     label_val = "UNREVIEWED"
 
-    eph_source = "user_supplied" if period is not None else "unresolved_will_search"
+    eph_source = "unresolved_will_search"
+    if period is not None:
+        eph_source = "spoc_dv_table" if centroid_measurements is not None else "user_supplied"
     if resolved_period is None:
         if matched_row is not None:
             resolved_period = float(matched_row.get("Orbital Period [day]", 0.0))
@@ -755,10 +778,15 @@ def vet_and_generate_report(
     )
 
     # 8. Late Fusion & Triage
+    fusion_description = "Combines physics diagnostics and SSL features to score the candidate and assign a triage state."
+    if fusion.provenance.get("requires_spoc_dv_centroids"):
+        fusion_description = "CatBoost combines physics diagnostics, SSL features, and the SPOC difference-image centroid measurements."
+    if fusion.provenance.get("spoc_dv_vetting_groups"):
+        fusion_description = "CatBoost combines physics, learned light-curve features, and additional SPOC vetting statistics."
     clf_token = tracker.start(
         "classification_fusion",
         "Feature Fusion, Classification & Calibration",
-        "Combines physics diagnostics and SSL embedding, applies StandardScaler and LogisticRegression, optionally runs Platt calibration, and assigns triage state and reason codes.",
+        fusion_description,
         rows_in=1,
     )
     pred = fusion.predict_single(
@@ -769,6 +797,8 @@ def vet_and_generate_report(
         ssl_embedding=emb,
         calibrator=None,
         run_id=run_id,
+        centroid_measurements=centroid_measurements,
+        vetting_fits_path=resolved_fits,
     )
     tracker.finish(
         clf_token,

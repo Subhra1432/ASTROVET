@@ -36,6 +36,7 @@ dev = [
     "ruff>=0.1.0"
 ]
 desktop = ["pywebview>=5.0"]
+catboost = ["catboost>=1.2,<2"]
 
 [project.scripts]
 astrovet = "astrovet.cli:main"
