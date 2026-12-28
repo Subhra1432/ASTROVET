@@ -67,6 +67,16 @@ class TestSavedRuns(unittest.TestCase):
                 self.assertEqual(self.get(f'/api/runs?run_id={payload["run_id"]}'), payload)
                 self.assertEqual(self.get(payload["saved_result_url"]), payload)
 
+    def test_rapid_saves_stay_ordered_when_the_clock_returns_the_same_time(self):
+        with patch("astrovet.ui.run_history.datetime") as clock:
+            clock.now.return_value.isoformat.return_value = "2026-10-01T00:00:00+00:00"
+            ids = ["a" * 32, "f" * 32, "b" * 32]
+            for run_id in ids:
+                save_run(self.root, dict(self.payload(), run_id=run_id))
+        summaries = list_runs(self.root)
+        self.assertEqual([row["run_id"] for row in summaries], ids[::-1])
+        self.assertNotIn("_save_order", summaries[0])
+
     def test_upload_saves_audit_and_original_filename(self):
         payload = self.payload()
         audit = {"sha256": "test-file-digest", "metadata": {"tic_id": 390651552, "sector": 23}}

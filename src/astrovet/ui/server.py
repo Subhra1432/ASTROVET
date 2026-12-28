@@ -12,6 +12,7 @@ Scientific safeguards:
 
 from __future__ import annotations
 
+import base64
 import json
 import mimetypes
 import os
@@ -399,6 +400,94 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed_url = urlparse(self.path)
         path = parsed_url.path
+
+        if path == "/api/save_download":
+            content_length_header = self.headers.get("Content-Length")
+            if not content_length_header:
+                self._send_json_error(411, "Content-Length header required.")
+                return
+            try:
+                content_length = int(content_length_header)
+                body_bytes = self.rfile.read(content_length)
+                payload = json.loads(body_bytes.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                self._send_json_error(400, "Invalid JSON payload.")
+                return
+
+            req_url = str(payload.get("url") or "").strip()
+            raw_filename = str(payload.get("filename") or "").strip()
+            content = payload.get("content")
+            encoding = str(payload.get("encoding") or "utf-8").lower()
+
+            file_bytes: Optional[bytes] = None
+            resolved_name = Path(raw_filename).name if raw_filename else ""
+
+            try:
+                if req_url:
+                    parsed_req = urlparse(req_url)
+                    req_path = parsed_req.path
+                    if req_path.startswith("/artifacts/reports/"):
+                        rel_path = req_path[len("/artifacts/reports/"):]
+                        report_root = self.report_root
+                        report_file = (report_root / rel_path).resolve()
+                        if report_file != report_root and report_root not in report_file.parents:
+                            self._send_json_error(404, "Artifact file not found.")
+                            return
+                        if rel_path.startswith("research_figures/") and (EVALUATION_ROOT != PROJECT_ROOT or not report_file.is_file()):
+                            canonical_fig_root = (EVALUATION_ROOT / "artifacts" / "reports" / "research_figures").resolve()
+                            fallback_file = (EVALUATION_ROOT / "artifacts" / "reports" / rel_path).resolve()
+                            if (fallback_file == canonical_fig_root or canonical_fig_root in fallback_file.parents) and fallback_file.is_file():
+                                report_file = fallback_file
+                        if not report_file.is_file():
+                            self._send_json_error(404, "Artifact file not found.")
+                            return
+                        file_bytes = report_file.read_bytes()
+                        if not resolved_name:
+                            resolved_name = report_file.name
+                    elif req_path == "/api/report_pdf":
+                        qs = parse_qs(parsed_req.query)
+                        run_id = qs.get("run_id", [None])[0]
+                        candidate_id = qs.get("candidate_id", [None])[0]
+                        reference = PROJECT_ROOT / "artifacts" / "reports" / "research_figures" / "toi700d_reference_cutout.png"
+                        if run_id:
+                            pdf_file = generate_saved_run_pdf(load_run(self.report_root, run_id), self.report_root, reference)
+                        elif candidate_id:
+                            pdf_file = generate_legacy_report_pdf(self.report_root, candidate_id, reference)
+                        else:
+                            self._send_json_error(400, "Missing report identifier.")
+                            return
+                        file_bytes = pdf_file.read_bytes()
+                        if not resolved_name:
+                            resolved_name = pdf_file.name
+                    else:
+                        self._send_json_error(400, "Unsupported download URL.")
+                        return
+                elif content is not None:
+                    if encoding == "base64":
+                        b64_str = str(content)
+                        if "," in b64_str and b64_str.startswith("data:"):
+                            b64_str = b64_str.split(",", 1)[1]
+                        file_bytes = base64.b64decode(b64_str)
+                    else:
+                        file_bytes = str(content).encode("utf-8")
+                else:
+                    self._send_json_error(400, "Missing url or content.")
+                    return
+
+                safe_name = Path(resolved_name or "astrovet_download.bin").name
+                if not safe_name or safe_name in (".", ".."):
+                    safe_name = "astrovet_download.bin"
+
+                downloads_dir = Path.home() / "Downloads" / "ASTROVET"
+                downloads_dir.mkdir(parents=True, exist_ok=True)
+                dest = downloads_dir / safe_name
+                dest.write_bytes(file_bytes)
+                self._send_json_success({"status": "ok", "saved_path": str(dest), "filename": safe_name})
+            except (ValueError, FileNotFoundError):
+                self._send_json_error(404, "Requested file not found.")
+            except (OSError, KeyError) as exc:
+                self._send_json_error(500, f"Could not save download: {exc}")
+            return
 
         if path in ["/api/upload_and_vet", "/api/upload"]:
             content_length_header = self.headers.get("Content-Length")

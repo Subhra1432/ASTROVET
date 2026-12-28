@@ -2424,7 +2424,7 @@
       $("openDiagnosticsBtn")?.addEventListener("click", () => navigateTo("diagnostics"));
       function downloadIllustratedPdf(runId) {
         if (!runId) return;
-        window.location.href = `/api/report_pdf?run_id=${encodeURIComponent(runId)}`;
+        triggerDownload(`/api/report_pdf?run_id=${encodeURIComponent(runId)}`, `${runId}_report.pdf`);
       }
       $("repPrintBtn")?.addEventListener("click", () => downloadIllustratedPdf(state.lastResult?.run_id));
       $("sidebarCollapseBtn").addEventListener("click", () => {
@@ -3079,14 +3079,71 @@
         } finally { button.disabled = false; }
       });
 
-      function triggerDownload(url, filename) {
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+      function showDownloadToast(message, isError = false) {
+        let toast = document.getElementById("astrovetDownloadToast");
+        if (!toast) {
+          toast = document.createElement("div");
+          toast.id = "astrovetDownloadToast";
+          toast.style.cssText = "position:fixed;right:20px;bottom:20px;z-index:9999;max-width:440px;padding:10px 14px;border-radius:8px;font-size:12px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,0.35);transition:opacity 0.2s ease;pointer-events:none;";
+          document.body.appendChild(toast);
+        }
+        toast.style.background = isError ? "rgba(185, 28, 28, 0.96)" : "rgba(15, 23, 42, 0.96)";
+        toast.style.color = "#f8fafc";
+        toast.style.border = isError ? "1px solid #f87171" : "1px solid rgba(148, 163, 184, 0.35)";
+        toast.textContent = message;
+        toast.style.opacity = "1";
+        clearTimeout(toast._hideTimer);
+        toast._hideTimer = setTimeout(() => { toast.style.opacity = "0"; }, 4200);
       }
+
+      async function saveDownloadViaApi(payload) {
+        try {
+          const resp = await fetch("/api/save_download", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await resp.json();
+          if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
+          showDownloadToast(`Saved to ${data.saved_path}`);
+          return true;
+        } catch (err) {
+          showDownloadToast(`Download failed: ${err.message}`, true);
+          return false;
+        }
+      }
+
+      function triggerDownload(url, filename) {
+        if (!url) return;
+        if (url.startsWith("blob:")) {
+          fetch(url)
+            .then((r) => r.blob())
+            .then((blob) => new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onloadend = () => resolve(reader.result);
+              reader.onerror = reject;
+              reader.readAsDataURL(blob);
+            }))
+            .then((dataUrl) => saveDownloadViaApi({ content: String(dataUrl), encoding: "base64", filename }))
+            .catch((err) => showDownloadToast(`Download failed: ${err.message}`, true));
+          return;
+        }
+        if (url.startsWith("data:")) {
+          saveDownloadViaApi({ content: url, encoding: "base64", filename });
+          return;
+        }
+        saveDownloadViaApi({ url, filename });
+      }
+
+      document.addEventListener("click", (e) => {
+        const link = e.target.closest("a[download]");
+        if (!link) return;
+        const href = link.getAttribute("href") || "";
+        if (href.startsWith("/artifacts/reports/") || href.startsWith("/api/report_pdf")) {
+          e.preventDefault();
+          saveDownloadViaApi({ url: href, filename: link.getAttribute("download") || "" });
+        }
+      });
 
       /* =========================================================
        * File Upload, Advanced Modal & Vetting API
