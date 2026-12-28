@@ -4,7 +4,7 @@
 
 ASTROVET studies how a star's brightness changes over time. It looks for repeating dips, checks common false alarms, and brings the evidence together in a dashboard and illustrated report. The result helps a person decide what to inspect next. It does not confirm a planet.
 
-**Current dashboard on `main`** — V5 makes the primary decision for matched two-minute TESS SPOC events. V7 Feedback checks the light curve separately and flags disagreements for human review. These models require [local model files and event data](#enable-v5-and-v7-feedback). The [Windows v1.0.1 release](#windows-release-v101) predates this integration.
+**Current dashboard on `main`** — V5 makes the primary decision for matched two-minute TESS SPOC events. V7 Feedback checks the light curve separately and flags disagreements for human review. These models require [local model files and event data](#enable-v5-and-v7-feedback). The [Windows v1.1.0 release](https://github.com/Subhra1432/ASTROVET/releases/tag/v1.1.0) includes the trained models and event index.
 
 ## Get started
 
@@ -42,13 +42,17 @@ Restart the server with `python -m astrovet.cli ui --port 8080`. On the original
 
 ## Windows desktop app
 
-On Windows, build the desktop app from the project folder:
+[Download ASTROVET v1.1.0 for Windows x64](https://github.com/Subhra1432/ASTROVET/releases/download/v1.1.0/ASTROVET-v1.1.0-Windows.zip). Extract the entire ZIP, open the ASTROVET folder and launch **ASTROVET.exe**. Keep the adjacent `_internal` folder in place. Python is not required for this packaged version.
+
+The desktop app includes the V5 event index, V7 Feedback encoder and classifiers, and fallback model. Bring your own TESS light curve. The ZIP excludes local FITS observations, saved analyses and private settings. For verification, supply the exact event ID and the earliest contributing sector. Events outside the bundled index may require additional local SPOC tables or use the fallback model.
+
+To build from source on a prepared Windows workstation, use Python 3.11 and the local artifacts above, plus the evaluation and model files listed in [the build script](scripts/build_windows_app.ps1). Run from the project folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/build_windows_app.ps1
 ```
 
-Open `dist/ASTROVET/ASTROVET.exe`. Keep the whole `dist/ASTROVET` folder together when copying the app to another Windows computer. The desktop window runs the same dashboard on a loopback address and chooses a free port, so the normal localhost server on port 8080 can run at the same time. The desktop app requires Microsoft Edge WebView2 Runtime. It stores saved runs and uploads in `%LOCALAPPDATA%\ASTROVET`; closing the window stops its private server. The regular `python -m astrovet.cli ui --port 8080` workflow remains available and keeps using the project folder for data.
+Open `dist/ASTROVET/ASTROVET.exe` after a local build. Keep the whole `dist/ASTROVET` folder together when copying the app to another Windows computer. The desktop window runs the same dashboard on a loopback address and chooses a free port, so the normal localhost server on port 8080 can run at the same time. The desktop app requires Microsoft Edge WebView2 Runtime. It stores saved runs and uploads in `%LOCALAPPDATA%\ASTROVET`; closing the window stops its private server. The regular `python -m astrovet.cli ui --port 8080` workflow remains available and keeps using the project folder for data.
 
 ## Use the dashboard
 
@@ -149,7 +153,7 @@ The experimental replacement applied V7 to 885 eligible events and retained V5 e
 
 See the [V5 benchmark](scripts/benchmark_archive_v5.py), [raw FITS feedback workflow](scripts/run_raw_feedback.py) and [dashboard scoring logic](src/astrovet/models/dashboard_pair.py).
 
-## Windows release v1.0.1
+## Previous Windows release v1.0.1
 
 Version 1.0.1 includes the following fixes and improvements.
 
@@ -160,6 +164,6 @@ Version 1.0.1 includes the following fixes and improvements.
 - CSV and NPZ evaluation validates labels, scores, thresholds, feature order, and missing values.
 - Graph explanations and error messages are written for easier reading.
 
-The v1.0.0 release is retained as the original version. Use [v1.0.1](https://github.com/Subhra1432/ASTROVET/releases/tag/v1.0.1) for the current Windows build.
+The v1.0.0 release is retained as the original version. The [v1.0.1 build](https://github.com/Subhra1432/ASTROVET/releases/tag/v1.0.1) remains available for comparison.
 
 ASTROVET is a research triage aid. Independent follow-up and expert assessment are needed before any planet confirmation.
