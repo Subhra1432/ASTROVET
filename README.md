@@ -4,6 +4,8 @@
 
 ASTROVET studies how a star's brightness changes over time. It looks for repeating dips, checks common false alarms, and brings the evidence together in a dashboard and illustrated report. The result helps a person decide what to inspect next. It does not confirm a planet.
 
+**Current dashboard on `main`** — V5 makes the primary decision for matched two-minute TESS SPOC events. V7 Feedback checks the light curve separately and flags disagreements for human review. These models require [local model files and event data](#enable-v5-and-v7-feedback). The [Windows v1.0.1 release](#windows-release-v101) predates this integration.
+
 ## Get started
 
 You need Python 3.10 or newer and a TESS SPOC or QLP light-curve file in `.fits` or `.fits.gz` format.
@@ -18,6 +20,26 @@ python -m astrovet.cli ui --port 8080
 
 On Windows, `py -3.11` can replace `python`. Open [http://127.0.0.1:8080](http://127.0.0.1:8080) after the server starts.
 
+## Enable V5 and V7 Feedback
+
+A fresh clone includes the scoring code. Trained weights, observational data and the event index are local research artifacts excluded from Git. For a prepared installation, install CatBoost in the same Python environment as ASTROVET.
+
+```bash
+python -m pip install -e ".[catboost]"
+```
+
+The dashboard reads these paths relative to `artifacts/reports/`.
+
+| Path | Required contents |
+| --- | --- |
+| `archive_screen_v5/` | V5 `policy.json`, the three CatBoost files named in it and `events.sqlite` |
+| `raw_feedback_v7/round_2/` | V7 `policy.json`, its CatBoost files and the trained `encoder.npz` |
+| `raw_feedback_v7/paths.json` | Optional mapping from candidate IDs to existing local FITS files for ID-only lookup |
+
+To rebuild a missing index, run `python scripts/build_dashboard_index.py` from the repository root. This requires trusted local outputs from the archive preparation workflow, including `archive_screen_v4/training.pkl`, `centroid_comparison/nasa_labeled.csv` and the multi-sector SPOC tables in `unseen_multisector/dv/`. The builder excludes training labels and ExoMiner++ predictions from the index. Only load pickle files you trust.
+
+Restart the server with `python -m astrovet.cli ui --port 8080`. On the original Windows research workstation, [the PowerShell launcher](scripts/start_dashboard_with_trained_model.ps1) also configures the fallback encoder and fusion model. Check its local data path before using it elsewhere.
+
 ## Windows desktop app
 
 On Windows, build the desktop app from the project folder:
@@ -30,10 +52,10 @@ Open `dist/ASTROVET/ASTROVET.exe`. Keep the whole `dist/ASTROVET` folder togethe
 
 ## Use the dashboard
 
-1. **Upload:** Choose a light-curve file. The page shows its name before you start.
+1. **Choose a candidate.** Upload a FITS light curve and enter its exact SPOC event ID, or enter the ID alone if the observation is cached locally. Without an ID, an upload tries event 1 for its sector.
 2. **Overview:** Read the candidate's period, dip depth, duration, scores, and warnings.
 3. **Explore the graphs:** Inspect the light curve, transit fit, period searches, odd/even comparison, secondary-eclipse check, and camera cutout. Each graph explains its axes and symbols.
-4. **Understand the score:** See which features raised or lowered ASTROVET's model score.
+4. **Check the decision.** Read the primary model name, score and cutoff. Check whether V7 agrees, disagrees or was unavailable.
 5. **How data is studied:** Follow the processing stages and data-quality checks.
 6. **Reports:** Preview and download the illustrated PDF, graphs, and data.
 7. **AI Chat:** Optionally ask Groq about a graph, table, or candidate result.
@@ -41,7 +63,25 @@ Open `dist/ASTROVET/ASTROVET.exe`. Keep the whole `dist/ASTROVET` folder togethe
 
 Completed runs are stored locally under `artifacts/reports/`. Reopen them from **Saved Runs** without processing the file again. Starting a new analysis clears the active dashboard view; earlier runs stay saved.
 
+### Try two real observations
+
+These examples require the matching observations and model files. Leave the advanced transit measurements blank. For a multi-sector event, upload the first contributing sector to enable V7.
+
+| Candidate ID | V5 primary score | V7 Feedback score | Expected result with the evaluated checkpoints |
+| --- | ---: | ---: | --- |
+| `38846515-1-S1-2` | 95.26 | 89.00 | Both models flag a planet-like signal. |
+| `261136679-1-S1-6` | 39.74 | 87.77 | V5 rates the signal false-positive-like. V7 disagrees, prompting review. |
+
 ## Understand the result
+
+**V5 controls the decision.** It combines archived transit measurements, centroid offsets, stellar information and repeat-observation checks. V7 Feedback reprocesses the earliest contributing light curve with stricter quality filtering, then combines the self-supervised encoder output with the event diagnostics. Each model uses its own cutoff. The dashboard keeps their scores separate.
+
+- A disagreement prompts inspection of the folded transit and diagnostic warnings. V7 never overrides V5.
+- V7 can be skipped when the V5 score is below its screening gate, the first sector is missing, or there are too few usable samples. An unavailable check gives no evidence for or against a planet.
+- QLP files, custom transit measurements and events without a usable V5 match use the light-curve fallback. The dashboard explains why. A matching local SPOC validation table can supply a new event outside the index.
+- Feedback training happens offline. Uploading a file does not retrain the model.
+
+### Measurements and scores
 
 | Item | Meaning |
 | --- | --- |
@@ -95,7 +135,21 @@ Run `python -m astrovet.cli --help` for all commands. To run tests, install deve
 - [Implementation status](docs/implementation_status.md)
 - [Label policy](docs/label_policy.md)
 
-## Latest release
+## Research evaluation
+
+The following results use the same 10,067 development events from 3,139 stars. Repeated events can belong to one star. The cohort informed model development, so these figures do not establish performance on unseen stars.
+
+| Scoring policy | Precision | Recall | False positives | Missed planets |
+| --- | ---: | ---: | ---: | ---: |
+| V5 primary | 94.93% | 93.87% | 36 | 44 |
+| Experimental V7 replacement with V5 fallback | 95.67% | 92.34% | 30 | 55 |
+| Published ExoMiner++ reference | 94.26% | 93.73% | 41 | 45 |
+
+The experimental replacement applied V7 to 885 eligible events and retained V5 elsewhere. It reduced false alarms but missed 11 additional planets. The dashboard therefore uses V7 for verification only. The target of over 99% precision at 93.87% recall remains unmet.
+
+See the [V5 benchmark](scripts/benchmark_archive_v5.py), [raw FITS feedback workflow](scripts/run_raw_feedback.py) and [dashboard scoring logic](src/astrovet/models/dashboard_pair.py).
+
+## Windows release v1.0.1
 
 Version 1.0.1 includes the following fixes and improvements.
 
