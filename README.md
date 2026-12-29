@@ -65,7 +65,7 @@ The dashboard on `main` adds per-event V5 explanations, a downloadable V7 profil
 3. **Explore the graphs:** Inspect the light curve, transit fit, period searches, odd/even comparison, secondary-eclipse check, and camera cutout. For a verified event, select **V7 Feedback** to see the 200-bin light curve after reprocessing. Zero marks the expected centre of the dip. Empty bins indicate missing measurements. **Download profile CSV** exports time in transit durations and normalized brightness.
 4. **Understand the score.** Compare the V5 decision, the advisory V7 check and the independent ExoMiner++ score. Each white marker shows the relevant model cutoff. The eight largest V5 TreeSHAP contributions show which inputs moved the average raw model output up or down. Their values are on the model scale, not percentage points.
 5. **How data is studied:** Follow the processing stages and data-quality checks.
-6. **Reports:** Preview and download the illustrated PDF, graphs, and data.
+6. **Reports:** Select a saved run, compare model scores, inspect the evidence and download the illustrated PDF or data.
 7. **AI Chat:** Optionally ask Groq about a graph, table, or candidate result.
 8. **How it works:** Read the methods, units, and limits behind the checks.
 9. **Model test demo.** Compare classifiers on the same events, explore thresholds and inspect the sources of false alarms.
@@ -124,7 +124,13 @@ No single score, graph, or camera cutout confirms a planet. Review measurements,
 
 ## Reports and files
 
-Each completed run has its own directory under `artifacts/reports/`. The dashboard creates an illustrated PDF after a run and offers PNG graphs, a Markdown report, a processing report, and data exports. Older saved reports have PDF downloads too; those PDFs can include only diagrams retained with the report.
+Choose a saved run in **Reports** by candidate, date and run ID. Two analyses of the same candidate keep separate previews and downloads under `artifacts/reports/`. Selecting a report leaves the active analysis unchanged.
+
+- **Decision and verification.** V5 supplies the primary decision. V7 Feedback provides a second opinion based on reprocessed light curves. A disagreement calls for review and leaves the V5 decision intact. ExoMiner++ is a separate comparison.
+- **Evidence.** Inspect the V5 TreeSHAP contributions and V7 reprocessed light curve when available. Download the figures as PNGs and the underlying values as CSVs.
+- **Downloads.** Preview the illustrated PDF or save the model scores as CSV and the review summary as JSON. The summary stores scores on a 0–1 scale. The original diagnostics and report files remain available with the run.
+
+Older records show only the evidence saved at analysis time. Opening a report never reruns a model or fills missing scores with zeros.
 
 The `data/` directory holds local inputs, uploads, fixtures, and caches. Generated reports, uploads, and caches are excluded from Git. When sharing a result, keep the original FITS file and record its TIC ID, sector, and source product so someone else can repeat the review.
 

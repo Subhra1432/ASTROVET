@@ -1427,6 +1427,30 @@
 #archivePlotButton{border-color:#5eead4}
 @media(max-width:600px){.av-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.av-meter{grid-column:1/-1}.av-tile{padding:10px}.av-plot{font-size:18px}.av-panel{padding:12px}}
 
+    .report-picker,.report-actions,.rep-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .report-picker{margin:12px 0 18px}.report-picker label{font-size:13px;font-weight:600}
+    #reportRun{flex:1 1 320px;min-width:0;max-width:100%}
+    .rep-heading{justify-content:space-between}
+    .rep-fold{margin-top:14px}
+    .rep-fold>summary{font-weight:600;cursor:pointer}
+    .rep-fold[open]>summary{margin-bottom:16px}
+    .rep-fold p,.report-note{color:var(--text-secondary);font-size:14px;line-height:1.55;margin:10px 0}
+    .report-actions{margin-top:12px}.report-actions .btn{white-space:normal}
+    .report-summary{padding:20px;margin-bottom:14px}
+    .report-summary h2{font-size:20px;margin:0;overflow-wrap:anywhere}
+    .report-summary .av-meter{background:rgba(0,0,0,.15);margin:0}
+    .report-summary .av-grid{margin:14px 0}
+    .report-summary small{color:var(--text-secondary)}
+    .rep-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px}
+    .rep-charts .card{margin:0;min-width:0}
+    .rep-charts img{width:100%;border-radius:10px;display:block;background:white}
+    #repActiveDownloads .report-preview{margin-top:12px}
+    #repActiveDownloads .report-preview img{max-width:100%}
+    #repActiveDownloads .av-tile{padding:12px}
+    #repActiveDownloads .av-tile b{font-size:19px}
+    #repActiveDownloads .report-mark{font-size:12px;border:1px solid currentColor;border-radius:20px;padding:5px 10px;color:#7ee8d8}
+    #repActiveDownloads .review-flag{color:#ffcf76}
+    @media(max-width:640px){.report-picker>*{width:100%}.report-summary{padding:14px}.rep-charts .card{padding:12px}}
   </style>
 </head>
 
@@ -1973,51 +1997,29 @@
         <!-- ========================================================= -->
         <!-- PAGE 6: REPORTS & EXPORTS                                 -->
         <!-- ========================================================= -->
-        <section id="page-reports" class="page-section" aria-labelledby="reportsPageTitle"><div class="mission-guide"><strong>Keep a copy of your investigation</strong><p>You can save the graphs and results to explain your work to someone else. PNG saves a picture, PDF is useful for printing, CSV opens as a table, and JSON stores the detailed results for software. Saved reports are kept separately from your current investigation.</p></div>
+        <section id="page-reports" class="page-section" aria-labelledby="reportsPageTitle">
           <div class="page-header">
-            <div>
-              <h1 id="reportsPageTitle" class="page-title">6. Reports &amp; Exports</h1>
-              <p class="page-subtitle">
-                Print, Save as PDF (white print layout), and download Markdown, JSON, CSV, and PNG outputs for the active candidate.
-              </p>
+            <div><h1 id="reportsPageTitle" class="page-title">6. Reports &amp; exports</h1>
+              <p class="page-subtitle">Review a saved observation and download its measurements, model decisions and figures.</p>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">
-              <button id="repPrintBtn" class="btn btn-primary btn-sm" type="button" disabled>Download illustrated PDF</button>
-              <button id="refreshReportsBtn" class="btn btn-sm" type="button">Refresh saved list</button>
-            </div>
+            <button id="refreshReportsBtn" class="btn btn-sm" type="button">Refresh list</button>
           </div>
-
-          <div class="card">
-            <div class="card-header">
-              <h2 class="card-title">Active Candidate Downloads</h2>
-              <span id="repActiveCandidateBadge" class="pill-badge badge-not-run">No candidate loaded</span>
-            </div>
-            <div id="repActiveDownloads" style="display:flex;gap:10px;flex-wrap:wrap;color:var(--text-secondary);font-size:13px;">
-              Analyze a FITS file on <strong>1. Upload</strong> to enable Markdown, JSON, CSV, and PNG downloads.
-            </div>
+          <div class="report-picker">
+            <label for="reportRun">Saved observation</label>
+            <select id="reportRun" class="input-control" aria-label="Saved observation"></select>
+            <button id="repPrintBtn" class="btn btn-primary" type="button" disabled>Download illustrated PDF</button>
           </div>
-
-          <div class="grid-12 reports-detail-layout">
-            <div class="col-6">
-              <div class="card" style="height:100%;">
-                <div class="card-header">
-                  <h2 class="card-title">Saved Candidate Reports</h2>
-                </div>
-                <div id="reportsCandidateList">Open this tab after running a candidate or click Refresh saved list.</div>
-              </div>
-            </div>
-            <div class="col-6">
-              <div class="card" style="height:100%;">
-                <div class="card-header">
-                  <h2 class="card-title">Formatted Report Preview</h2>
-                  <button id="printActiveReportBtn" class="btn btn-sm hidden" type="button">Download illustrated PDF</button>
-                </div>
-                <div id="reportMarkdownPreview" class="report-preview">Select a candidate report on the left to preview its contents.</div>
-              </div>
-            </div>
-          </div>
-
-          <div id="reportsFiguresGrid" class="grid-12" style="margin-top:16px;"></div>
+          <div id="repActiveDownloads" aria-live="polite"></div>
+          <details class="card rep-fold" id="olderReports">
+            <summary>Earlier standalone reports</summary>
+            <div id="reportsCandidateList"></div>
+            <div id="reportMarkdownPreview" class="report-preview"></div>
+          </details>
+          <details class="card rep-fold">
+            <summary>Research figures and benchmarks</summary>
+            <p>These figures describe earlier studies. For the matched archive comparison, open <button type="button" class="btn btn-sm" data-jump-page="evaluation">Model test demo</button></p>
+            <div id="reportsFiguresGrid" class="grid-12"></div>
+          </details>
         </section>
 
         <!-- ========================================================= -->
@@ -2437,7 +2439,6 @@
           loadEvaluationData();
         }
         if (validPage === "reports") {
-          renderReportsHub(state.lastResult);
           if (typeof loadReportsIndex === "function") loadReportsIndex();
         }
       }
@@ -2455,7 +2456,6 @@
         if (!runId) return;
         triggerDownload(`/api/report_pdf?run_id=${encodeURIComponent(runId)}`, `${runId}_report.pdf`);
       }
-      $("repPrintBtn")?.addEventListener("click", () => downloadIllustratedPdf(state.lastResult?.run_id));
       $("sidebarCollapseBtn").addEventListener("click", () => {
         $("menuToggleBtn").click();
       });
@@ -4672,7 +4672,6 @@
        * Reports Page
        * ========================================================= */
       $("refreshReportsBtn").addEventListener("click", loadReportsIndex);
-      $("printActiveReportBtn").addEventListener("click", () => { if ($("printActiveReportBtn").dataset.pdfUrl) window.location.href = $("printActiveReportBtn").dataset.pdfUrl; });
 
       function renderReportMarkdown(source, reportUrl) {
         const inline = (value) => esc(value).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*([^*]+)\*/g, "<em>$1</em>");
@@ -4708,61 +4707,49 @@
         return out.join("");
       }
 
-      async function loadReportsIndex() {
+      let reportRequest = 0;
+      let reportSelection = null;
+      let reportIndexRequest = 0;
+      const reportLink = (url,label) => url ? `<a class="btn btn-sm" href="${esc(url)}" download>${esc(label)}</a>` : '';
+      const stamp = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString() : 'Earlier run';
+      async function fetchReport(url) {
+        const reply=await fetch(url,{cache:'no-store'});
+        if(!reply.ok) throw new Error('Could not load the selected file. Refresh the saved list and retry.');
+        return reply;
+      }
+      async function previewFile(target,url) {
+        target.dataset.source=url;
+        target.textContent='Loading preview…';
         try {
-          const resp = await fetch("/api/reports");
-          const data = await resp.json();
-          const listEl = $("reportsCandidateList");
-          const cands = data.candidate_reports || [];
-          if (cands.length === 0) {
-            listEl.innerHTML = `<p style="color:var(--text-secondary);margin:0;">No saved candidate reports found yet.</p>`;
-          } else {
-            let showAllReports = false;
-            const renderReportsTable = () => {
-              const visible = showAllReports ? cands : cands.slice(0, 5);
-              const remaining = cands.length - visible.length;
-              listEl.innerHTML = `<div class="table-wrap"><table class="data-table">
-                <thead><tr><th>Candidate</th><th>Actions</th></tr></thead>
-                <tbody>
-                  ${visible.map((r) => `<tr>
-                    <td class="mono">${esc(r.candidate_id)}</td>
-                    <td style="display:flex;gap:6px;flex-wrap:wrap;">
-                      <button class="btn btn-sm" type="button" data-preview-url="${esc(r.report_url)}" data-candidate-id="${esc(r.candidate_id)}">Preview</button>
-                      <a class="btn btn-sm" href="${esc(r.report_url)}" download>MD</a>
-                      <a class="btn btn-sm" href="${esc(r.pdf_url)}" download>PDF</a>
-                      ${r.diagnostics_url ? `<a class="btn btn-sm" href="${esc(r.diagnostics_url)}" download>PNG</a>` : ""}
-                    </td>
-                  </tr>`).join("")}
-                </tbody>
-              </table></div>
-              ${cands.length > 5 ? `
-                <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;">
-                  <span class="score-row-sub">Showing ${visible.length} of ${cands.length}</span>
-                  <button id="toggleReportsMoreBtn" class="btn btn-sm" type="button">
-                    ${showAllReports ? "Show less" : `View more (${remaining} more)`}
-                  </button>
-                </div>
-              ` : ""}`;
-              listEl.querySelectorAll("[data-preview-url]").forEach((b) => {
-                b.addEventListener("click", async () => {
-                  const txt = await (await fetch(b.dataset.previewUrl)).text();
-                  $("reportMarkdownPreview").innerHTML = renderReportMarkdown(txt, b.dataset.previewUrl);
-                  const savedRun = state.savedRuns.find(run => run.candidate_id === b.dataset.candidateId);
-                  $("printActiveReportBtn").dataset.pdfUrl = savedRun ? `/api/report_pdf?run_id=${encodeURIComponent(savedRun.run_id)}` : `/api/report_pdf?candidate_id=${encodeURIComponent(b.dataset.candidateId)}`;
-                  $("printActiveReportBtn").classList.remove("hidden");
-                });
-              });
-              const moreBtn = listEl.querySelector("#toggleReportsMoreBtn");
-              if (moreBtn) {
-                moreBtn.addEventListener("click", () => {
-                  showAllReports = !showAllReports;
-                  renderReportsTable();
-                });
-              }
-            };
-            renderReportsTable();
-          }
-
+          const text=await (await fetchReport(url)).text();
+          if(target.dataset.source===url) target.innerHTML=renderReportMarkdown(text,url);
+        } catch(err) {if(target.dataset.source===url) target.textContent=err.message;}
+      }
+      $("reportRun").onchange=()=>showReport($("reportRun").value);
+      $("repPrintBtn").onclick=()=>downloadIllustratedPdf(reportSelection);
+      async function loadReportsIndex() {
+        const version=++reportIndexRequest;
+        const select=$("reportRun");
+        try {
+          const data=await (await fetchReport('/api/reports')).json();
+          if(version!==reportIndexRequest)return;
+          const runs=data.runs||[];
+          const chosen=runs.find(r=>r.run_id===reportSelection) || runs.find(r=>r.run_id===state.lastResult?.run_id) || runs[0];
+          select.replaceChildren(...runs.map(r=>new Option([r.candidate_id,stamp(r.saved_at),r.run_id.slice(0,8)].join('  ·  '),r.run_id)));
+          select.disabled=!chosen;
+          if(chosen)select.value=chosen.run_id;
+          showReport(chosen?.run_id);
+          const list=$("reportsCandidateList");
+          const earlier=data.candidate_reports||[];
+          $("olderReports").hidden=!earlier.length;
+          list.innerHTML=earlier.map((r,i)=>`<div class="rep-heading"><strong>${esc(r.candidate_id)}</strong>
+            <div class="report-actions"><button type="button" class="btn btn-sm" data-preview="${i}">Preview</button>
+            ${reportLink(r.report_url,'Markdown')}${reportLink(r.pdf_url,'PDF')}${reportLink(r.diagnostics_url,'PNG')}</div></div>`).join('');
+          list.querySelectorAll("[data-preview]").forEach(btn=>btn.onclick=()=>{
+            const target=$("reportMarkdownPreview");
+            previewFile(target,earlier[Number(btn.dataset.preview)].report_url);
+            target.scrollIntoView({block:'start'});
+          });
           const figs = data.research_figures || [];
           const figureColumns = [[], []];
           figs.forEach((f, index) => figureColumns[index % 2].push(`
@@ -4775,7 +4762,7 @@
                 </div>
               </div>
               <p style="font-size:12px;color:var(--text-secondary);margin:0 0 10px;">${esc(f.description)}</p>
-              <img src="${esc(f.png_url)}" alt="${esc(f.filename)}" style="width:100%;border-radius:6px;border:1px solid var(--border);" />
+              <img loading="lazy" src="${esc(f.png_url)}" alt="${esc(f.filename)}" style="width:100%;border-radius:6px;border:1px solid var(--border);" />
               ${renderExplainStrip({ title:f.filename.replace(/\.png$/i, "").replace(/_/g, " "), whatItMeasures:f.description, howToRead:"Read the axis labels, units and legend in each panel. Compare the plotted values with the stated test conditions before drawing a conclusion.", availableNote:"Saved research evaluation figure; it summarizes a test set, not the active candidate.", researchFigure:true })}
             </div>
           `));
@@ -4801,42 +4788,83 @@
       }
 
       function renderReportsHub(data) {
-        const host = $("repActiveDownloads");
-        const badge = $("repActiveCandidateBadge");
-        if (!host) return;
-        $("repPrintBtn").disabled = !data?.run_id;
-        if (!data) {
-          if (badge) badge.textContent = "No candidate loaded";
+        reportSelection=data?.run_id||null;
+        if(state.activePage==="reports" && data?.run_id) showReport(data.run_id);
+      }
+
+      async function showReport(id) {
+        const ticket=++reportRequest;
+        reportSelection=id||null;
+        const host=$("repActiveDownloads");
+        $("repPrintBtn").disabled=!id;
+        if(!id) {
+          host.innerHTML='<div class="card">No saved observations yet. <button class="btn btn-sm" id="reportsStart">Analyse a FITS file</button></div>';
+          $("reportsStart").onclick=()=>navigateTo("upload");
           return;
         }
-        if (badge) badge.textContent = data.candidate_id || "Loaded";
-        const panels = data.panel_urls || {};
-        const pngLinks = [
-          { label: "Summary Sheet PNG", url: data.plot_url },
-          { label: "Light Curve PNG", url: data.lightcurve_plot_url },
-          { label: "Pixel Cutout PNG", url: data.pixel_image_url },
-          { label: "1. Full Time Series PNG", url: panels.diag_full_series },
-          { label: "2. Folded Transit PNG", url: panels.diag_folded_transit },
-          { label: "3. Periodogram PNG", url: panels.diag_periodogram },
-          { label: "4. TLS Profile PNG", url: tlsProfileUrl(data) },
-          { label: "5. Odd/Even PNG", url: panels.diag_odd_even },
-          { label: "6. Secondary Eclipse PNG", url: panels.diag_secondary },
-        ].filter((p) => Boolean(p.url));
-
-        host.innerHTML = `
-          ${data.report_url ? `<a class="btn btn-sm" href="${esc(data.report_url)}" download>Download Markdown (.md)</a>` : ""}
-          ${data.processing_report_url ? `<a class="btn btn-sm" href="${esc(data.processing_report_url)}" download>Download Processing Report (.json)</a>` : ""}
-          <button id="repExportCsvBtn" class="btn btn-sm" type="button">Export Time-Series CSV</button>
-          ${data.run_id ? `<a class="btn btn-primary btn-sm" href="/api/report_pdf?run_id=${esc(data.run_id)}" download>Download illustrated PDF</a>` : ""}
-          ${pngLinks.map((p) => `<a class="btn btn-sm" href="${esc(p.url)}" download>${esc(p.label)}</a>`).join("")}
-        `;
-        $("repExportCsvBtn")?.addEventListener("click", () => {
-          const ts = data.chart_data?.time_series;
-          if (!ts || !ts.available) return;
-          const rows = ["time_btjd,flux_cleaned", ...ts.time_btjd.map((t, i) => `${t},${ts.flux_cleaned[i]}`)];
-          const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8" });
-          triggerDownload(URL.createObjectURL(blob), `${(data.candidate_id || "astrovet").toLowerCase()}_timeseries.csv`);
-        });
+        host.textContent="Preparing the selected report…";
+        const query='?run_id='+encodeURIComponent(id);
+        try {
+          const [run,review]=await Promise.all(['/api/runs','/api/review_exports'].map(async path=>(await fetchReport(path+query)).json()));
+          if(ticket!==reportRequest)return;
+          const {summary:s,files:f}=review;
+          if(run.run_id!==id||s.run_id!==id||run.candidate_id!==s.candidate_id)throw new Error('Saved report mismatch. Refresh the list.');
+          const v5=s.primary_model==='V5';
+          const verdict=String(s.decision||'Unclassified').replaceAll('_',' ').toLowerCase();
+          const pretty=(n,k=2)=>Number.isFinite(n)?Number(n.toFixed(k)).toLocaleString('en-US',{maximumFractionDigits:k}):'—';
+          const status={agrees:'V7 agrees',disagrees:'V7 disagrees · Review',unavailable:'V7 unavailable',skipped:'V7 skipped',not_applicable:'Light-curve analysis'};
+          const bars=archiveReview.meter(s.primary_model,s.primary_score,s.primary_cutoff)
+             +(v5?archiveReview.meter('V7 Feedback',s.v7_score,s.v7_cutoff,'#c4b5fd'):
+                s.followup_score!=null?`<div class="av-meter">Follow-up score <b>${pretty(100*s.followup_score)}%</b><p class="report-note">Calibrated on a selected sample.</p></div>`:'')
+             + archiveReview.meter('ExoMiner++',s.exominer_score,null,'#93c5fd');
+          const chart=(title,key,caption,csv)=>!f[key]?'':`<div class="card">
+            <h3 class="card-title">${title}</h3><p class="report-note">${caption}</p>
+            <a href="${esc(f[key])}" target="_blank" rel="noopener"><img src="${esc(f[key])}" alt="${title} for ${esc(s.candidate_id)}"></a>
+            <div class="report-actions">${reportLink(f[key],'Download PNG')}${reportLink(f[csv],'Download CSV')}</div></div>`;
+          const panels=run.panel_urls||{};
+          const images=[['Summary sheet',run.plot_url],['Light curve',run.lightcurve_plot_url],['Pixel cutout',run.pixel_image_url],
+            ['Time series',panels.diag_full_series],['Folded transit',panels.diag_folded_transit],['Period search',panels.diag_periodogram],
+            ['TLS profile',tlsProfileUrl(run)],['Odd / even',panels.diag_odd_even],['Secondary eclipse',panels.diag_secondary],
+            ['Fit residuals',run.fit_residuals_url],['Cohort context',run.cohort_context_url]];
+          const ts=run.chart_data?.time_series;
+          const series=ts?.available&&ts.time_btjd?.length&&ts.time_btjd.length===ts.flux_cleaned?.length;
+          host.innerHTML=`<div class="card report-summary">
+            <div class="rep-heading"><h2>${esc(s.candidate_id)} · ${esc(verdict)}</h2>
+              <span class="report-mark ${s.v7_status==='disagrees'?'review-flag':''}">${status[s.v7_status]||'Check unavailable'}</span></div>
+            <p class="report-note">${esc(s.interpretation)}</p>
+            <div class="av-grid">${bars}</div>
+            <small>Scores rank events for review. ExoMiner++ source · ${esc(s.exominer_source||'unavailable')}. No score confirms a planet.</small>
+            <div class="av-grid">${[['Period · days',s.period_days,5],['Depth · ppm',s.depth_ppm,1],['Duration · hours',s.duration_hours,2],['Signal to noise',s.signal_to_noise,1]].map(([k,v,n])=>`<div class="av-tile"><span>${k}</span><b>${pretty(v,n)}</b></div>`).join('')}</div>
+            <div class="report-actions">${reportLink(f.csv,'Scores CSV')}${reportLink(f.json,'Review JSON')}${reportLink(run.report_url,'Markdown')}
+              ${reportLink(run.processing_report_url,'Processing JSON')}
+              ${series?'<button id="repExportCsvBtn" class="btn btn-sm">Time series CSV</button>':''}
+              <button class="btn btn-sm" id="repInspect">Open this run →</button>
+            </div>
+            <p class="report-note">CSV and JSON store scores and cutoffs on a 0–1 scale. Empty values mean unavailable.</p>
+          </div>
+          <div class="rep-charts">
+            ${chart('V5 · Feature contributions','tree_shap','Longer bars indicate stronger effects. Left lowers the raw model output and right raises it.','effects_csv')}
+            ${chart('V7 · Reprocessed light curve','profile','Zero marks mid-transit. The shaded region covers one duration. Missing bins stay empty.','profile_csv')}
+          </div>
+          ${v5&&(!f.tree_shap||(!f.profile&&s.v7_score!=null))?'<p class="report-note">Some diagrams were not stored with this run. Reanalyse the original file to calculate them.</p>':''}
+          <details class="card rep-fold"><summary>Observation graphs · PNG downloads</summary>
+             <div class="report-actions">${images.map(([label,url])=>reportLink(url,label)).join('')||'No saved figures.'}</div>
+             ${run.plot_url?`<img loading="lazy" style="width:100%;margin-top:16px" src="${esc(run.plot_url)}" alt="Transit diagnostics">`:''}</details>
+          ${run.report_url?'<details class="card rep-fold" id="repText"><summary>Full report preview</summary><div class="report-preview"></div></details>':''}`;
+          $("repInspect").onclick=()=>openSavedRun(id);
+          if ($("repText")) $("repText").ontoggle=e=>{
+            const target=e.currentTarget.querySelector('.report-preview');
+            if(e.currentTarget.open&&!target.dataset.source)previewFile(target,run.report_url);
+          };
+          if(series) $("repExportCsvBtn").onclick=()=>{
+            const lines=['time_btjd,flux_cleaned',...ts.time_btjd.map((t,i)=>[t,ts.flux_cleaned[i]].join(','))];
+            const url=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));
+            triggerDownload(url,run.candidate_id+'_'+id.slice(0,8)+'_timeseries.csv');
+            setTimeout(()=>URL.revokeObjectURL(url),30000);
+          };
+        } catch(err) {
+          if(ticket===reportRequest)host.textContent=err.message;
+        }
       }
 
       /* ---------------- DATA PROCESSING REPORT ---------------- */
@@ -5244,7 +5272,7 @@
       }
       document.querySelectorAll("[data-new-analysis]").forEach(button=>button.addEventListener("click",()=>{
         if (state.analysisBusy || chatBusy) return;
-        clearActiveResult(); navigateTo("upload");
+        clearActiveResult(); reportSelection=null; navigateTo("upload");
       }));
       $("pauseMascotBtn").addEventListener("click",()=>{
         const paused = document.body.classList.toggle("pause-mascot");

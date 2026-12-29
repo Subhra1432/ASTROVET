@@ -163,5 +163,5 @@ window.archiveReview = (() => {
       a.download='v7-profile.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     };
   }
-  return {tests,candidate,profile,featureLabel};
+  return {tests,candidate,profile,featureLabel,meter};
 })();
