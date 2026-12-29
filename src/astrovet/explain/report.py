@@ -175,6 +175,10 @@ def generate_candidate_markdown_report(
     lines.append("")
     basis = explanation.get("basis", "unavailable")
     lines.append(f"- **Explanation basis:** `{basis}`")
+    if explanation.get("primary", {}).get("effects"):
+        lines.append("- **V5 mean TreeSHAP contributions on the raw model scale:**")
+        for item in explanation["primary"]["effects"]:
+            lines.append(f"  - `{item['feature']}`: `{item['contribution']:+.5f}`")
     if "top_contributions" in explanation:
         lines.append("- **Largest additive logit contributions:**")
         for item in explanation["top_contributions"]:

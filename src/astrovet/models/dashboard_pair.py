@@ -71,14 +71,29 @@ def primary(root,x):
     folder=root/'archive_screen_v5'
     config=json.loads((folder/'policy.json').read_text())
     scores=[]
+    contributions=[]
     for name in config['models']:
         model=CatBoostClassifier().load_model(str(folder/name))
         if model.feature_names_!=list(x):
             raise ValueError('V5 feature schema mismatch')
         scores.append(model.predict_proba(x)[0,1])
+        try:
+            from catboost import Pool
+            values = model.get_feature_importance(Pool(x), type="ShapValues")[0]
+            if np.isfinite(values).all():
+                contributions.append(values[:-1])
+        except Exception as exc:
+            log.warning("V5 attribution unavailable: %s", exc)
     score=float(np.mean(scores))
     if not 0<=score<=1:raise ValueError('Invalid V5 score')
-    return dict(score=score,threshold=config['threshold'],selected=score>=config['threshold'])
+    decision = dict(score=score,threshold=config['threshold'],selected=score>=config['threshold'])
+    if len(contributions) == len(scores):
+        effects = np.mean(contributions, axis=0)
+        decision["effects"] = [
+            {"feature": x.columns[i], "contribution": float(effects[i])}
+            for i in np.argsort(-np.abs(effects))[:8]
+        ]
+    return decision
 
 
 def verify(root,event,decision,path,raw):
@@ -97,7 +112,9 @@ def verify(root,event,decision,path,raw):
         selected=score>=policy['threshold']
         agree=selected==decision['selected']
         return dict(status='agrees' if agree else 'disagrees',score=score,selected=selected,
-                    threshold=policy['threshold'],message='Agrees with V5.' if agree else 'Disagrees with V5. Review the transit before acting.')
+                    threshold=policy['threshold'],
+                    profile=[float(v) if np.isfinite(v) else None for v in profile[:200]],
+                    message='Agrees with V5.' if agree else 'Disagrees with V5. Review the transit before acting.')
     except Exception as exc:
         log.warning('V7 verification unavailable: %s',exc)
         msg='Too few usable transit measurements.' if 'Insufficient in-transit' in str(exc) else 'V7 could not verify this light curve.'

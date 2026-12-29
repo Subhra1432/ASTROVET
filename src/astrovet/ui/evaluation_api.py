@@ -77,6 +77,7 @@ def _recent_inputs(report_root: Path) -> list[dict]:
 
 def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str, Any]:
     """Load saved evaluation JSONs and figure metadata without retraining or running inference."""
+    from .archive_metrics import archive_metrics
     base_dir = _benchmark_dir(report_root, project_root)
 
     bootstrap_v3 = _read_json(base_dir / "frozen_model_host_bootstrap_v3.json")
@@ -233,6 +234,7 @@ def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str,
     ]
 
     return {
+        "archive": archive_metrics(base_dir),
         "models": models,
         "recent_inputs": _recent_inputs(report_root),
         "ssl_ablation": ssl_ablation,
