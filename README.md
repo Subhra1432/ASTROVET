@@ -6,7 +6,7 @@ ASTROVET studies how a star's brightness changes over time. It looks for repeati
 
 **Current dashboard on `main`** — V5 makes the primary decision for matched two-minute TESS SPOC events. V7 Feedback checks the light curve separately and flags disagreements for human review. These models require [local model files and event data](#enable-v5-and-v7-feedback). The [Windows v1.1.0 release](https://github.com/Subhra1432/ASTROVET/releases/tag/v1.1.0) includes the trained models and event index.
 
-[Windows download](#windows-desktop-app) · [Run from source](#get-started) · [Read a result](#understand-the-result) · [Research results](#research-evaluation)
+[Windows download](#windows-desktop-app) · [Run from source](#get-started) · [Dashboard guide](#use-the-dashboard) · [Model tests](#model-test-demo) · [Read a result](#understand-the-result) · [Research results](#research-evaluation)
 
 ## Get started
 
@@ -58,16 +58,37 @@ Open `dist/ASTROVET/ASTROVET.exe` after a local build. Keep the whole `dist/ASTR
 
 ## Use the dashboard
 
+The dashboard on `main` adds per-event V5 explanations, a downloadable V7 profile and a matched model comparison. [Run from source](#get-started) to use these features. The published v1.1.0 Windows download predates this dashboard update.
+
 1. **Choose a candidate.** Upload a FITS light curve and enter its exact SPOC event ID, or enter the ID alone if the observation is cached locally. Without an ID, an upload tries event 1 for its sector.
 2. **Overview:** Read the candidate's period, dip depth, duration, scores, and warnings.
-3. **Explore the graphs:** Inspect the light curve, transit fit, period searches, odd/even comparison, secondary-eclipse check, and camera cutout. Each graph explains its axes and symbols.
-4. **Check the decision.** Read the primary model name, score and cutoff. Check whether V7 agrees, disagrees or was unavailable.
+3. **Explore the graphs:** Inspect the light curve, transit fit, period searches, odd/even comparison, secondary-eclipse check, and camera cutout. For a verified event, select **V7 Feedback** to see the 200-bin light curve after reprocessing. Zero marks the expected centre of the dip. Empty bins indicate missing measurements. **Download profile CSV** exports time in transit durations and normalized brightness.
+4. **Understand the score.** Compare the V5 decision, the advisory V7 check and the independent ExoMiner++ score. Each white marker shows the relevant model cutoff. The eight largest V5 TreeSHAP contributions show which inputs moved the average raw model output up or down. Their values are on the model scale, not percentage points.
 5. **How data is studied:** Follow the processing stages and data-quality checks.
 6. **Reports:** Preview and download the illustrated PDF, graphs, and data.
 7. **AI Chat:** Optionally ask Groq about a graph, table, or candidate result.
 8. **How it works:** Read the methods, units, and limits behind the checks.
+9. **Model test demo.** Compare classifiers on the same events, explore thresholds and inspect the sources of false alarms.
 
 Completed runs are stored locally under `artifacts/reports/`. Reopen them from **Saved Runs** without processing the file again. Starting a new analysis clears the active dashboard view; earlier runs stay saved.
+
+Use **Open latest** in the graph or score view to inspect the most recent saved run. Older runs retain their original outputs. Rerun the original FITS file to generate missing feature contributions or a V7 profile. If verification is unavailable, check the event ID, first contributing sector and quality warnings.
+
+### Model test demo
+
+Open **9. Model test demo** without uploading a file. The default comparison uses saved event scores. Changing the cutoff only changes the displayed counts.
+
+| View | What to look for |
+| --- | --- |
+| Overview | Compare V5 and ExoMiner++ on 10,067 matched events. Expand the ranking metrics for ROC-AUC, average precision and Brier score. |
+| Cutoff explorer | Choose a model and sample. Move the slider to see how precision, recall and the number of missed positives change. Restore the exact model cutoff with one click. A dash means precision is undefined because there were no alerts. |
+| How it learns | Follow the grouped training split, masked encoder and feedback pass. |
+| V7 verification | Compare all three scores on the 885 events with usable profiles. This subset contains 709 positive labels, so its precision cannot be directly compared with the full sample. |
+| False alarms | See which reference labels account for the 36 V5 false alarms across 13 stars. |
+
+The source dashboard needs `raw_feedback_v7/comparison.csv`, `raw_feedback_v7/blend.csv` and both model policies under `artifacts/reports/` for the matched study. The [evaluation loader](src/astrovet/ui/archive_metrics.py) checks event identities, labels, scores and saved decisions before displaying aggregates. When these results are unavailable, the dashboard identifies the earlier studies separately. The Windows build can package the verified summary without bundling the event-level CSV files.
+
+Use the model selector for the earlier fusion and Astronet experiments. **Verify earlier fusion test** checks the original fusion benchmark only. The optional dataset upload accepts labelled scores for a separate evaluation.
 
 ### Try two real observations
 
