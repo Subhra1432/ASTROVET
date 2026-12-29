@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from .review_exports import LOCK, prepare_exports
 import re
 from textwrap import wrap
 from typing import Any
@@ -69,17 +70,42 @@ def generate_saved_run_pdf(payload: dict[str, Any], report_root: Path, reference
         path = (run_dir / url[len(prefix):]).resolve()
         return path if run_dir.resolve() in path.parents and path.is_file() else None
 
-    diagnostics = payload.get("diagnostics") or {}
-    periodogram = payload.get("periodogram") or {}
-    score = payload.get("astrovet_raw_score")
-    score_text = f"{float(score) * 100:.1f}/100" if score is not None else "not available"
-    with PdfPages(output, metadata={"Title": f"ASTROVET review: {candidate_id}", "Author": "ASTROVET"}) as pdf:
-        _page(pdf, f"Candidate {candidate_id}", [
-            f"Review status: {str(payload.get('class_or_triage_state') or 'Not reported').replace('_', ' ')}. ASTROVET raw pattern score: {score_text}. This is a prioritization score, not the probability of a planet.",
-            f"Source file: {payload.get('input_filename') or 'Not reported'}. Saved run: {run_id}. The following pages describe each available diagram and how to interpret it.",
-            f"Measured checks: transit depth {diagnostics.get('transit_depth_fitted_ppm', 'not reported')} ppm; transit duration {diagnostics.get('transit_duration_fitted_hours', 'not reported')} hours; transit signal-to-noise {diagnostics.get('transit_snr', 'not reported')}. BLS best period: {(periodogram.get('bls') or {}).get('best_period_days', 'not reported')} days; TLS best period: {(periodogram.get('tls') or {}).get('best_period_days', 'not reported')} days.",
-            "Read the diagrams together. Repeating dips, model agreement and a clean surrounding star field can strengthen a candidate, but follow-up evidence is needed for confirmation.",
-        ], local_image(payload.get("plot_url")), "All values are copied from this saved run. Missing values are reported as unavailable.")
+    exports = prepare_exports(payload, report_root)
+    s, files = exports["summary"], exports["files"]
+
+    def score(key):
+        return "unavailable" if s[key] is None else f"{100*s[key]:.2f}/100"
+
+    def measurement(key, unit=""):
+        return "unavailable" if s[key] is None else f"{s[key]:.5g}{unit}"
+
+    label = str(s["decision"] or "Unknown").replace("_", " ").lower()
+    overview = [f"{s['primary_model']} decision   /   {label}   /   {score('primary_score')}"]
+    if s["primary_model"] == "V5":
+        overview.append(f"V5 cutoff {score('primary_cutoff')}    |    V7 Feedback {score('v7_score')}    |    V7 cutoff {score('v7_cutoff')}")
+    elif s["followup_score"] is not None:
+        overview.append(f"Follow-up score {score('followup_score')} on the selected calibration sample.")
+    overview += [
+        s["interpretation"],
+        f"ExoMiner++   /   {score('exominer_score')}   /   {s['exominer_source'] or 'Source unavailable'}. This independent reference does not determine the ASTROVET decision.",
+        f"Period {measurement('period_days',' days')}   |   Fitted depth {measurement('depth_ppm',' ppm')}   |   Duration {measurement('duration_hours',' hours')}   |   Signal to noise {measurement('signal_to_noise')}",
+        f"Input file {payload.get('input_filename') or 'unavailable'}. Run {run_id}.",
+    ]
+    with LOCK, PdfPages(output, metadata={"Title": f"ASTROVET review: {candidate_id}", "Author": "ASTROVET"}) as pdf:
+        _page(pdf, f"Candidate {candidate_id}", overview, local_image(payload.get("plot_url")))
+        if "tree_shap" in files:
+            _page(pdf, "What influenced V5?", [
+                f"{candidate_id}   /   V5 score {score('primary_score')}   /   Cutoff {score('primary_cutoff')}",
+                "These bars show the strongest average TreeSHAP contributions across three CatBoost classifiers. Values are on the raw model scale. They cannot be added to a percentage or used to prove what caused a dip.",
+                "Longer bars indicate larger effects. Features labelled Repeated summarize measurements across detections of the same event.",
+            ], local_image(files["tree_shap"]))
+        if "profile" in files:
+            count = sum(x is not None for x in s["v7_normalized_flux"])
+            _page(pdf, "V7 Feedback verification", [
+                f"{candidate_id}   /   Verification score {score('v7_score')}   /   Cutoff {score('v7_cutoff')}",
+                s["interpretation"],
+                f"The earliest contributing sector supplied {count} of 200 brightness bins. Zero marks the expected centre of the transit. The shaded band spans one transit duration. Blank bins have no usable measurements.",
+            ], local_image(files["profile"]))
         for key, title, description in FIGURES:
             _page(pdf, title, [description, "Interpretation for this candidate should be checked against the numerical results and warnings in the dashboard. Similar visual patterns can have different physical causes."], local_image(panels.get(key)))
         _page(pdf, "Observed TESS camera cutout", [

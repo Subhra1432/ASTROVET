@@ -273,6 +273,7 @@ def build_evaluation_payload(report_root: Path, project_root: Path) -> Dict[str,
 
 def build_reports_index(report_root: Path, project_root: Path) -> Dict[str, Any]:
     """List saved candidate reports, diagnostic plots, and research figures."""
+    from .run_history import list_runs
     candidate_reports: List[Dict[str, Any]] = []
     if report_root.is_dir():
         for md in sorted(report_root.glob("*_report.md"), key=lambda p: p.stat().st_mtime, reverse=True):
@@ -292,6 +293,7 @@ def build_reports_index(report_root: Path, project_root: Path) -> Dict[str, Any]
 
     eval_payload = build_evaluation_payload(report_root, project_root)
     return {
+        "runs": list_runs(report_root),
         "candidate_reports": candidate_reports[:50],
         "research_figures": eval_payload["research_figures"],
     }

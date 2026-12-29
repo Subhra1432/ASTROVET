@@ -177,6 +177,23 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 self.send_error(404, "Artifact file not found")
             return
 
+        elif path == "/api/review_exports":
+            from astrovet.explain.review_exports import prepare_exports
+            run_id = parse_qs(parsed_url.query).get("run_id", [""])[0]
+            try:
+                run = load_run(self.report_root, run_id)
+                if run.get("run_id") != run_id:
+                    raise ValueError("Run identity mismatch")
+                exports = prepare_exports(run, self.report_root)
+            except (ValueError, FileNotFoundError, KeyError):
+                self._send_json_error(404, "Saved review unavailable.")
+                return
+            except OSError:
+                self._send_json_error(500, "Could not write review files.")
+                return
+            self._send_json_success(exports)
+            return
+
         elif path == "/api/report_pdf":
             run_id = parse_qs(parsed_url.query).get("run_id", [None])[0]
             candidate_id = parse_qs(parsed_url.query).get("candidate_id", [None])[0]
