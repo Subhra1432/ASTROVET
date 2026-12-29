@@ -27,6 +27,13 @@ foreach ($folder in @('archive_screen_v5','raw_feedback_v7/round_2')) {
         $assets += @('--add-data', "$base/${name}:astrovet_assets/$base")
     }
 }
+# Package aggregate statistics only. Keep event-by-event evaluation CSVs local.
+if (Test-Path 'artifacts/reports/raw_feedback_v7/comparison.csv') {
+    New-Item -ItemType Directory -Path 'build/verification' -Force | Out-Null
+    py -3.11 -c "import sys,json,pathlib;sys.path.insert(0,'src');from astrovet.ui.archive_metrics import archive_metrics;p=pathlib.Path;summary=archive_metrics(p('artifacts/reports'));assert summary;p('build/verification/archive_summary.json').write_text(json.dumps(summary,allow_nan=False))"
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot verify V5 and V7 evaluation records.' }
+    $assets += @('--add-data', 'build/verification/archive_summary.json:astrovet_assets/artifacts/reports')
+}
 # Only ship the published benchmarks. The report directory also contains
 # private uploads, run histories and candidate-specific output.
 foreach ($name in @('frozen_model_host_bootstrap_v3.json', 'frozen_model_test_evaluation.json',

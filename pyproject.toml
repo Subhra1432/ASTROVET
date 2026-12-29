@@ -45,4 +45,4 @@ astrovet = "astrovet.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"astrovet.ui" = ["static/*.html", "static/*.png", "static/*.ico"]
+"astrovet.ui" = ["static/*.html", "static/*.js", "static/*.png", "static/*.ico"]

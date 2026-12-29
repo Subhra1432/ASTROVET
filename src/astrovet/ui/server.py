@@ -130,6 +130,16 @@ class AstrovetDashboardHandler(BaseHTTPRequestHandler):
                 self.send_error(404, "Index file not found")
             return
 
+        elif path == "/archive-review.js":
+            source = (UI_DIR / "archive-review.js").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(source)))
+            self.end_headers()
+            self.wfile.write(source)
+            return
+
         elif path in ("/favicon.ico", "/app-icon.png"):
             icon_file = UI_DIR / path.lstrip("/")
             if not icon_file.is_file():

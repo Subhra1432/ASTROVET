@@ -1406,6 +1406,27 @@
       #evalStage .kpi-tile { padding:12px; }
       #evalStage .kpi-tile:last-child:nth-child(odd) { grid-column:1 / -1; }
     }
+.av-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:12px;margin:12px 0 18px}
+.av-tile,.av-meter{background:rgba(113,119,206,.09);border:1px solid var(--border);padding:16px;border-radius:14px;min-width:0}
+.av-tile b{display:block;font-size:clamp(20px,2vw,28px);color:#5eead4;margin:6px 0;font-variant-numeric:tabular-nums}
+.av-tile span,.av-panel p,.av-panel li,.av-panel small,.av-tile small{color:var(--text-secondary);line-height:1.55}
+.av-panel{margin:12px 0 18px;overflow-wrap:anywhere}
+.av-panel p,.av-panel li{font-size:14px;margin:8px 0 14px}
+.av-panel summary{cursor:pointer;color:var(--accent);padding-top:12px}
+.av-panel ol{padding-left:20px}
+.av-track{border-radius:8px;background:rgba(160,170,200,.24);height:8px;position:relative;margin:12px 0}
+.av-track span{display:block;background:#5eead4;border-radius:8px;height:100%}
+.av-track i{position:absolute;width:2px;height:20px;top:-6px;background:#fff}
+.av-row,.av-meter>div:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:6px;justify-content:space-between;margin-top:12px}
+.av-plot{width:100%;max-width:900px;display:block;margin:auto;color:var(--text-secondary);font-size:14px;fill:currentColor}
+#avSlide{width:100%;accent-color:#5eead4;margin:16px 0}
+#avPolicy{width:auto;max-width:100%}
+#evalProvenanceStrip:empty,#avDecision:empty{display:none}
+#evalModelSelect{max-width:100%;min-width:0}
+#evalStage .av-panel th,#evalStage .av-panel td{white-space:nowrap;padding:10px 9px}
+#archivePlotButton{border-color:#5eead4}
+@media(max-width:600px){.av-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.av-meter{grid-column:1/-1}.av-tile{padding:10px}.av-plot{font-size:18px}.av-panel{padding:12px}}
+
   </style>
 </head>
 
@@ -1607,7 +1628,7 @@
                   </div>
                   <div class="mc-spec-pill">
                     <span class="mc-spec-k">AI Model Layer</span>
-                    <span class="mc-spec-v" style="color:var(--accent-ai);">SSL MLP + Fusion</span>
+                    <span class="mc-spec-v">V5 · V7 Feedback · Light-curve fallback</span>
                   </div>
                 </div>
               </div>
@@ -1739,12 +1760,12 @@
         <!-- ========================================================= -->
         <!-- PAGE 3: DIAGNOSTICS                                       -->
         <!-- ========================================================= -->
-        <section id="page-diagnostics" class="page-section" aria-labelledby="diagPageTitle"><div class="mission-guide"><strong>Reading the graphs</strong><p>A graph helps us see patterns that are hard to notice in a long list of numbers. The horizontal axis usually shows time or position within a repeating cycle. The vertical axis shows brightness or the strength of a possible pattern. Choose a graph below and read its explanation before drawing a conclusion.</p></div>
+        <section id="page-diagnostics" class="page-section" aria-labelledby="diagPageTitle">
           <div class="page-header">
             <div>
               <h1 id="diagPageTitle" class="page-title">3. Explore the graphs</h1>
               <p class="page-subtitle">
-                All 7 interactive candidate diagnostics (starting at 1. Full Light Curve), combined summary sheet, and full transit &amp; periodogram measurements.
+                Start with the brightness measurements, then compare repeated dips. For matched events, open V7 Feedback to inspect the reprocessed profile.
               </p>
             </div>
             <span id="diagCandidatePill" class="pill-badge badge-not-run">No candidate loaded</span>
@@ -1754,14 +1775,15 @@
             <div style="text-align:center;padding:28px 12px;">
               <div style="font-size:16px;font-weight:600;margin-bottom:6px;">Upload or analyze a candidate first</div>
               <p style="color:var(--text-secondary);margin:0 auto 14px;max-width:520px;">
-                Run an analysis in <strong>1. Upload</strong> to inspect all 7 diagnostics and measurements.
+                Open a saved run or analyse a file in <strong>1. Upload</strong>. Matched SPOC events also show the V7 verification check.
               </p>
-              <button class="btn btn-sm" type="button" data-jump-page="upload">Go to 1. Upload</button>
+              <button class="btn btn-sm hidden" type="button" data-open-latest>Open latest run</button> <button class="btn btn-sm" type="button" data-jump-page="upload">Go to 1. Upload</button>
             </div>
           </div>
 
           <div id="diagWorkspace" class="hidden">
             <div id="diagSelectorTabs" class="pill-tabs" role="tablist" aria-label="Candidate diagnostic plots">
+            <button type="button" class="pill-tab hidden" id="archivePlotButton" data-diag-key="v7_profile">V7 Feedback</button>
               <button class="pill-tab active" type="button" data-diag-key="time_series">1. Full Light Curve</button>
               <button class="pill-tab" type="button" data-diag-key="folded_primary">2. Primary Transit &amp; Fit</button>
               <button class="pill-tab" type="button" data-diag-key="periodogram">3. BLS &amp; TLS Periodograms</button>
@@ -1793,22 +1815,23 @@
         <!-- ========================================================= -->
         <!-- PAGE 4: MODEL EXPLANATION                                 -->
         <!-- ========================================================= -->
-        <section id="page-model" class="page-section" aria-labelledby="modelPageTitle"><div class="mission-guide"><strong>What does the score mean?</strong><p>The model compares the measured pattern with examples it learned during training. Its score helps us decide which signals deserve attention. The colored bars show which measurements raised or lowered the score. They describe the model’s calculation, not the physical cause of a transit. A score of 80 out of 100 does not mean there is an 80% chance of a planet.</p></div>
+        <section id="page-model" class="page-section" aria-labelledby="modelPageTitle">
           <div class="page-header">
             <div>
               <h1 id="modelPageTitle" class="page-title">4. Understand the score</h1>
               <p class="page-subtitle">
-                All scores in consistent 0–100 / % units, how each score differs, and which features pushed the prediction.
+                V5 sets the decision for matched SPOC events. V7 checks the light curve. The scores rank candidates for review and cannot confirm a planet.
               </p>
             </div>
             <button class="btn btn-sm" type="button" data-jump-page="methodology">Read Model Limitations →</button>
           </div>
 
           <div id="modelEmptyState" class="card">
-            <p style="margin:0;color:var(--text-secondary);">Analyze a light curve on <strong>1. Upload</strong> to inspect model scores and feature contributions.</p>
+            <h2 class="card-title">Which score applies?</h2><p>Open a saved result or analyse a light curve to see its scores. A two-minute SPOC event needs an exact archive match for V5 and its first contributing sector for V7. QLP, custom timing and unmatched observations use the light-curve model.</p><button class="btn btn-sm hidden" type="button" data-open-latest>Open latest run</button> <button class="btn btn-sm" data-jump-page="upload">Open a run</button> <button class="btn btn-sm" data-jump-page="evaluation">Compare models</button>
           </div>
 
           <div id="modelContent" class="hidden">
+            <div id="avDecision"></div>
             <div class="grid-12">
               <div class="col-4">
                 <div class="card" style="height:100%;">
@@ -1818,7 +1841,7 @@
                   </div>
                   <div id="valAstrovetScore" style="font-size:28px;font-weight:700;font-family:var(--font-mono);color:var(--accent);margin-bottom:6px;">N/A</div>
                   <p style="font-size:12.5px;color:var(--text-secondary);margin:0;">
-                    Raw logistic fusion score from 27 features (11 physics diagnostics + 16 SSL autoencoder embeddings). Ranks candidate shape &amp; diagnostics; not a population probability.
+                    The fallback model ranks transit patterns for review.
                   </p>
                 </div>
               </div>
@@ -1831,7 +1854,7 @@
                   <div id="valCalibratedProb" style="font-size:28px;font-weight:700;font-family:var(--font-mono);color:var(--accent-ai);margin-bottom:4px;">N/A</div>
                   <div id="valUncertainty" style="font-size:12px;font-family:var(--font-mono);color:var(--text-muted);margin-bottom:6px;">Uncertainty: N/A</div>
                   <p style="font-size:12.5px;color:var(--text-secondary);margin:0;">
-                    Platt-calibrated probability on the selected NASA TOI follow-up cohort (CP/KP vs FP/FA). Shows "N/A" when no calibrator is attached to the run.
+                    Adjusted for a selected follow-up sample when calibration is available.
                   </p>
                 </div>
               </div>
@@ -1893,12 +1916,12 @@
             <div>
               <h1 id="evalPageTitle" class="page-title">9. Model test demo</h1>
               <p class="page-subtitle">
-                See how well ASTROVET recognised signals from stars it had never trained on.
-                The saved tests work without a new upload.
+                Compare V5 and ExoMiner++ on matching events, explore cutoffs and see what V7 changes.
+                Saved comparisons require no upload.
               </p>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <button id="openLiveProofBtn" class="btn btn-primary" type="button">Verify fusion results</button>
+              <button id="openLiveProofBtn" class="btn btn-sm" type="button">Verify earlier fusion test</button>
             </div>
           </div>
 
@@ -1910,7 +1933,7 @@
             <details class="card" id="evalUpload">
               <summary>Test your own dataset (optional)</summary>
               <p>Choose a CSV with at least four rows and columns <code>label</code> (0 or 1) and <code>score</code> (0 to 1).
-                Include both labels. An NPZ can contain <code>y</code> and <code>y_score</code> or the 27 model features in <code>X</code>.
+                Include both labels. An NPZ can contain <code>y</code> and <code>y_score</code> or the earlier fusion model’s 27 features in <code>X</code>.
                 Scores at or above the threshold count as positive.</p>
               <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
                 <input id="evalDatasetInput" type="file" accept=".csv,.npz" class="input-control"
@@ -2184,11 +2207,11 @@
           <div class="lesson-grid">
             <article class="lesson-card"><span class="lesson-number">READ THE GRAPH</span><h3>What is a light curve?</h3><p>A light curve is a graph of brightness over time. Read time along the bottom and brightness up the side. A downward dip means less light reached the telescope at that time.</p><p>Look for dips that repeat at similar intervals. If dips appear on day 2, day 5 and day 8, the pattern repeats every 3 days. That is a possible period to investigate, not proof that a planet caused the dips.</p></article>
             <article class="lesson-card"><span class="lesson-number">MEASURE THE DIP</span><h3>Period, depth and duration</h3><p><strong>Period</strong> is the time between repeating dips. <strong>Depth</strong> describes how much the brightness falls. <strong>Duration</strong> is how long a dip lasts, from its beginning to its end.</p><p>Depth is often shown in parts per million, or <strong>ppm</strong>. A depth of 10,000 ppm means a 1% drop in brightness. A depth of 1,000 ppm means a 0.1% drop. These numbers describe the light we measure; they do not directly tell us the planet's size.</p></article>
-            <article class="lesson-card"><span class="lesson-number">UNDERSTAND THE SCORE</span><h3>A score helps us choose what to inspect</h3><p>The ASTROVET pattern score runs from 0 to 100. A trained computer model combines measurements of the dip with patterns it learned from example light curves. A higher score means the model finds the signal more planet-like.</p><p>A score of 80 does <strong>not</strong> mean there is an 80% chance of a planet. Use the score to decide what needs a closer look. Read the graphs, warnings and other checks as well.</p></article>
-            <article class="lesson-card"><span class="lesson-number">COMPARE THE SCORES</span><h3>Why are there different numbers?</h3><p>The <strong>follow-up score</strong> is adjusted using a selected group of targets that already received further study. This adjustment is called calibration. It helps compare similar targets, but it may not work equally well for every star in the sky.</p><p>The <strong>NASA ExoMiner++ score</strong> comes from a separate model and is shown for comparison. It can disagree with ASTROVET. If a score says N/A, that result is not available; N/A does not mean zero.</p></article>
+            <article class="lesson-card"><span class="lesson-number">PRIMARY DECISION</span><h3>What does V5 measure?</h3><p>Three CatBoost models combine 96 archive measurements, including transit shape, nearby source motion and repeat observations. Their mean score sets the decision for a matched SPOC event.</p><p>Read the cutoff beside the score. A score of 80 does not mean an 80% chance of a planet.</p></article>
+            <article class="lesson-card"><span class="lesson-number">SECOND CHECK</span><h3>What if V7 disagrees?</h3><p>V7 reprocesses the first contributing sector and checks the dip using 120 inputs. If it disagrees, inspect gaps, the folded profile and other possible explanations. V5 keeps the decision.</p><p>ExoMiner++ is an independent reference. The follow-up percentage on fallback runs describes a separate sample.</p></article>
             <article class="lesson-card"><span class="lesson-number">READ THE RESULT LABEL</span><h3>What does the result suggest?</h3><p><strong>PLANET_LIKE</strong> means the pattern looks more like the planet examples used by the model. <strong>FALSE_POSITIVE_LIKE</strong> means it looks more like a signal caused by something else.</p><p><strong>AMBIGUOUS</strong> means the result is unclear. <strong>REVIEW_REQUIRED</strong> means a person should inspect the result and its warnings carefully. All these labels help organize further study. None confirms a planet.</p></article>
             <article class="lesson-card"><span class="lesson-number">CHECK THE PATTERN</span><h3>Do alternate dips look different?</h3><p>The odd-even check compares dips 1, 3 and 5 with dips 2, 4 and 6. If one group is much deeper, two stars passing in front of each other may explain the pattern. The actual repeating cycle may also be longer than the first search suggested.</p><p>The program also looks for a second dip between the main dips. This is called a <strong>secondary eclipse</strong>. It can be a warning that another explanation needs checking. A second dip alone does not prove that the system contains two stars.</p></article>
-            <article class="lesson-card"><span class="lesson-number">FOLLOW THE COMPUTER'S CLUES</span><h3>What do the colored bars mean?</h3><p>In the score explanation, blue bars push the model toward a more planet-like result. Pink bars push it toward a more false-positive-like result. Longer bars have a stronger effect on this particular calculation.</p><p>Some bars describe familiar measurements, such as dip duration. Others are called learned shape features: patterns the computer learned from examples. These bars explain the model's calculation. They do not show what physically caused the dip.</p></article>
+            <article class="lesson-card"><span class="lesson-number">FEATURE EFFECTS</span><h3>How do I read the bars?</h3><p>V5 uses TreeSHAP to estimate how each measurement moved the raw model outputs. Right means higher, left means lower. The values are model contributions, not percentages or proof of a physical cause.</p></article>
             <article class="lesson-card"><span class="lesson-number">KNOW THE LIMITS</span><h3>What can this project tell us?</h3><p>ASTROVET is a screening tool. It helps people find interesting signals and notice possible problems. Its model was trained on a selected set of examples, so it may make more mistakes on very different stars or data.</p><p>The fitted curve is an approximate description of the dip. Scientists need more careful checks and often additional observations to confirm a planet. Missing measurements and telescope problems can also make a result less reliable, so always read the warnings.</p></article>
           </div>
           <div class="card"><h2>A few useful science words</h2><p class="lesson-intro">You do not need to memorize these terms. Open a word when you meet it in a graph or report.</p>
@@ -2296,7 +2319,7 @@
     <div class="modal-panel fullscreen-chart">
       <div class="card-header">
         <div>
-          <h2 id="liveProofTitle" class="card-title">Verify model results</h2>
+          <h2 id="liveProofTitle" class="card-title">Verify the earlier fusion benchmark</h2>
           <div class="score-row-sub">Check the saved fusion model against the original test group on this computer.</div>
         </div>
         <button id="closeLiveProofBtn" class="icon-btn" type="button" aria-label="Close live proof">✕</button>
@@ -2309,6 +2332,7 @@
     </div>
   </div>
 
+  <script src="/archive-review.js"></script>
   <script>
     (function () {
       "use strict";
@@ -2355,7 +2379,7 @@
         { label: "6. Secondary Eclipse", page: "diagnostics", diagKey: "secondary_window", targetId: "diagPlotStage", tag: "Diagnostics" },
         { label: "7. TESS Camera Cutout", page: "diagnostics", diagKey: "pixel_cutout", targetId: "diagPlotStage", tag: "Diagnostics" },
         { label: "Transit & Periodogram Measurements Table", page: "diagnostics", targetId: "diagMeasurementsCard", tag: "Diagnostics" },
-        { label: "ASTROVET Pattern Score & NASA ExoMiner++", page: "model", targetId: "modelContent", tag: "Model" },
+        { label: "V5 decision, V7 Feedback, TreeSHAP and NASA ExoMiner++", page: "model", targetId: "modelContent", tag: "Model" },
         { label: "Feature Contributions Chart & Logit Clues", page: "model", targetId: "modelContribChart", tag: "Model" },
         { label: "Input & File Audit (SHA-256, Cadences, Gaps)", page: "processing", targetId: "auditSummaryCard", tag: "Data" },
         { label: "Missing Data / NaNs, Quality Flags & Time Gaps", page: "processing", targetId: "prQualityBadge", tag: "Data" },
@@ -2363,6 +2387,7 @@
         { label: "Print, PDF, Markdown, JSON, CSV & PNG Downloads", page: "reports", targetId: "repActiveDownloads", tag: "Reports" },
         { label: "Groq AI Summary & Q&A", page: "chat", targetId: "groqSummaryBlock", tag: "AI Chat" },
         { label: "Units, Limitations & Glossary (BTJD, ppm, SDE)", page: "methodology", targetId: "page-methodology", tag: "Methodology" },
+        { label: "V5 vs ExoMiner++ and V7 verification", page: "evaluation", targetId: "evalSectionTabs", tag: "Archive" },
         { label: "Physics versus SSL model test demo", page: "evaluation", targetId: "evalSectionTabs", tag: "Model tests" },
       ];
 
@@ -2390,6 +2415,9 @@
       function navigateTo(page, updateHash = true) {
         const validPage = PAGE_LABELS[page] ? page : "upload";
         state.activePage = validPage;
+        document.querySelector(".page-container").scrollTop = 0;
+        document.querySelector(".main-area").scrollTop = 0;
+        window.scrollTo(0,0);
         document.querySelectorAll(".page-section").forEach((el) => {
           el.classList.toggle("active", el.id === `page-${validPage}`);
         });
@@ -2439,12 +2467,6 @@
         const h = (window.location.hash || "").replace(/^#/, "").trim();
         if (h && PAGE_LABELS[h]) navigateTo(h, false);
       });
-      {
-        const initHash = (window.location.hash || "").replace(/^#/, "").trim();
-        if (initHash && PAGE_LABELS[initHash]) navigateTo(initHash, false);
-        else navigateTo("home", true);
-      }
-
       /* Metric & Section Search */
       (function initMetricSearch() {
         const inp = $("metricSearchInput");
@@ -2477,8 +2499,8 @@
                 renderDiagChartByKey($("diagPlotStage"), hit.diagKey, state.lastResult);
               }
               if (hit.page === "evaluation") {
-                state.activeEvalTab = "ssl";
-                state.selectedModelId = "fusion_ssl_physics";
+                state.activeEvalTab = hit.tag === "Archive" ? "overview" : "ssl";
+                state.selectedModelId = hit.tag === "Archive" ? "archive" : "fusion_ssl_physics";
                 state.customEval = null;
               }
               navigateTo(hit.page);
@@ -2537,6 +2559,10 @@
           if (!resp.ok || data.error) throw new Error(data.error || "Could not load saved runs.");
           state.savedRuns = data.runs || [];
           renderRecentCandidates();
+          document.querySelectorAll("[data-open-latest]").forEach(btn=>{
+            btn.classList.toggle("hidden", !state.savedRuns.length);
+            if (state.savedRuns.length) btn.textContent = "Open latest · " + state.savedRuns[0].candidate_id;
+          });
           $("savedRunsStatus").textContent = `${state.savedRuns.length} saved run${state.savedRuns.length === 1 ? "" : "s"}`;
           if (restore && version === state.restoreVersion && !state.analysisBusy && !state.selectedFile && !state.lastResult && state.savedRuns.length) {
             let lastId;
@@ -2550,6 +2576,15 @@
         }
       }
 
+      document.querySelectorAll("[data-open-latest]").forEach(btn=>{
+        btn.onclick=async()=>{
+          if (!state.savedRuns.length) return;
+          btn.disabled=true;
+          await openSavedRun(state.savedRuns[0].run_id,false);
+          btn.disabled=false;
+          if(!state.lastResult) btn.textContent="Could not open run · retry";
+        };
+      });
       async function openSavedRun(runId, navigate = true) {
         if (state.analysisBusy) return;
         const version = ++state.restoreVersion;
@@ -3595,16 +3630,30 @@
         `;
 
         // Clues + Horizontal Feature Contributions Chart
-        const contrib = exp.top_contributions || [];
+        if (!pair && state.activeDiagKey==="v7_profile") {
+          state.activeDiagKey="time_series";
+          $("diagSelectorTabs").querySelectorAll(".pill-tab").forEach(b=>b.classList.toggle("active",b.dataset.diagKey==="time_series"));
+        }
+        const effects = archiveReview.candidate(data);
+        const contrib = pair ? effects : exp.top_contributions || [];
         drawModelContribChart(contrib);
         $("cluesDetailsBody").innerHTML = contrib.length
-          ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Feature</th><th>Direction</th><th>Logit Contribution</th></tr></thead><tbody>
+          ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Feature</th><th>Direction</th><th>Raw contribution</th></tr></thead><tbody>
               ${contrib.map((c) => {
             const val = c.logit_contribution ?? c.contribution;
             return `<tr><td>${esc(c.label || c.feature)}</td><td>${Number(val) >= 0 ? "Higher (planet-like)" : "Lower"}</td><td class="mono">${fmtNum(val, 4)}</td></tr>`;
           }).join("")}
             </tbody></table></div>`
           : `<p style="color:var(--text-secondary);margin:0;">${esc(exp.note || "Per-feature contributions were not returned for this run.")}</p>`;
+        $("avDecision").nextElementSibling.classList.toggle("hidden",!!pair);
+        if (pair) {
+          $("cluesDetailsBody").innerHTML = `<p>V5 uses 96 features. V7 combines them with 16 learned shape values and 8 measurements from the reprocessed light curve.</p>
+            <p>${esc(primaryText)}</p><p>${esc(checkText)}</p>
+            <p>ExoMiner++ is a separate reference. Its score never enters V5.</p>`;
+          $("modelContribChart").hidden = !effects.length;
+          $("modelContribExplain").hidden = !effects.length;
+          if(!effects.length) $("modelContribExplain").innerHTML = "";
+        }
         renderReportsHub(data);
 
         // Measurements Table
@@ -3722,6 +3771,7 @@
       }
 
       function renderDiagChartByKey(host, key, data) {
+        if (key === "v7_profile") return archiveReview.profile(host,data,esc);
         const panels = data.panel_urls || {};
         const cd = data.chart_data || {};
         const phys = data.diagnostics || {};
@@ -4065,6 +4115,12 @@
           const data = await resp.json();
           if (request !== evalRequest) return;
           if (!resp.ok || !data.models?.length) throw new Error(data.error || "No test groups were found.");
+          if(!data.archive) {
+            $("evalErrorBanner").textContent="The matched V5 and V7 data could not be verified. Showing earlier experiments.";
+            $("evalErrorBanner").classList.remove("hidden");
+          }
+          if (data.archive) data.models.unshift({id:"archive",name:"V5 + V7 Feedback · Matched SPOC events"});
+          data.models.forEach(m=>{if(m.id !== "archive") m.name = "Earlier study · " + m.name;});
           state.evalData = data;
           $("evalContent").classList.remove("hidden");
           const modelSelect = $("evalModelSelect");
@@ -4083,6 +4139,22 @@
       }
 
       function syncEvaluationSelectors(model) {
+        const archive = model.id === "archive";
+        const labels = {overview:"Overview",classification:"Cutoff explorer",training:"How it learns",ssl:"V7 verification",robustness:"False alarms"};
+        $("openLiveProofBtn").classList.toggle("hidden",model.id!=="fusion_ssl_physics");
+        if (archive && !labels[state.activeEvalTab]) state.activeEvalTab="overview";
+        $("evalSectionTabs").querySelectorAll(".pill-tab").forEach(btn=>{
+          btn.dataset.original ||= btn.textContent;
+          btn.textContent=archive ? labels[btn.dataset.evalTab] || btn.dataset.original : btn.dataset.original;
+          btn.classList.toggle("hidden",archive && btn.dataset.evalTab==="fit");
+          btn.classList.toggle("active",btn.dataset.evalTab===state.activeEvalTab);
+          btn.setAttribute("aria-selected", String(btn.dataset.evalTab===state.activeEvalTab));
+          btn.setAttribute("role","tab");
+        });
+        if (archive) {
+          $("evalProvenanceStrip").innerHTML="";
+          return;
+        }
         const legacy = model.id !== "fusion_ssl_physics";
         if (legacy && ["fit","ssl","robustness"].includes(state.activeEvalTab)) state.activeEvalTab = "overview";
         $("evalSectionTabs").querySelectorAll(".pill-tab").forEach(btn => {
@@ -4113,6 +4185,7 @@
 
       $("evalModelSelect").addEventListener("change", e => {
         state.selectedModelId = e.target.value;
+        state.activeEvalTab="overview";
         renderEvaluationStage();
       });
       $("evalResetSavedBtn").addEventListener("click", () => {
@@ -4191,6 +4264,7 @@
         $("evalControls").classList.toggle("hidden", !!state.customEval);
         $("evalSectionTabs").classList.toggle("hidden", !!state.customEval);
         if (state.customEval) {
+          $("openLiveProofBtn").classList.add("hidden");
           const ce = state.customEval;
           const m = ce.metrics || {};
           const sc = ce.sample_counts || {};
@@ -4220,6 +4294,7 @@
         const model = ed.models.find(m => m.id === state.selectedModelId) || ed.models[0];
         syncEvaluationSelectors(model);
         const tab = state.activeEvalTab;
+        if(model.id==="archive") return archiveReview.tests(ed.archive,tab,stage);
         const testRun = model.runs.find(r => r.split === "held_out_test");
         const missing = section => {
           stage.innerHTML = `<div class="banner banner-warn" role="status">${esc(section)} results are missing or incomplete. Other tests can still be opened. Restore the evaluation files or reinstall the complete app folder.</div>`;
@@ -5123,11 +5198,22 @@
           ["Model uncertainty", res.predictive_uncertainty != null ? String(res.predictive_uncertainty) : "Not available", "This describes variation in the model's prediction. Read it with the graphs and warnings."],
           ["NASA comparison", res.baseline_score != null ? `${(res.baseline_score * 100).toFixed(1)} / 100` : "Not available", "An independent ExoMiner++ reference score. Missing means unavailable, not zero."]
         ];
+        if (data.score_type==="archive_v5" && data.score_explanation?.primary) {
+          const {primary,verification} = data.score_explanation;
+          const display=n=>n==null?"Unavailable":(100*n).toFixed(2)+" / 100";
+          resultCards.splice(1,3,["V5 primary",display(primary.score),"Archive features set the decision."],
+            ["V7 Feedback",display(verification.score),verification.message]);
+        }
         $("prResultSummary").innerHTML = resultCards.map(([label,value,meaning])=>`<div class="quality-check"><h3>${esc(label)}</h3><span class="quality-count">${esc(value)}</span><p>${esc(meaning)}</p></div>`).join("");
 
-        const feats = res.top_features || [];
+        const feats = data.score_type === "archive_v5" ?
+          (data.score_explanation?.primary?.effects || []).map(c=>({
+            feature:archiveReview.featureLabel(c.feature),
+            direction:c.contribution>=0?"Higher":"Lower",
+            logit_contribution:Number(c.contribution.toFixed(4))
+          })) : res.top_features || [];
         $("prTopFeaturesWrap").innerHTML = feats.length
-          ? `<table class="data-table"><thead><tr><th>Feature</th><th>Direction</th><th>Logit Contribution</th></tr></thead><tbody>${feats.map((f) => `<tr><td class="mono">${esc(f.feature)}</td><td>${esc(f.direction)}</td><td class="mono">${f.logit_contribution != null ? (f.logit_contribution >= 0 ? "+" : "") + f.logit_contribution : "N/A"}</td></tr>`).join("")}</tbody></table>`
+          ? `<table class="data-table"><thead><tr><th>Feature</th><th>Direction</th><th>Raw contribution</th></tr></thead><tbody>${feats.map((f) => `<tr><td class="mono">${esc(f.feature)}</td><td>${esc(f.direction)}</td><td class="mono">${f.logit_contribution != null ? (f.logit_contribution >= 0 ? "+" : "") + f.logit_contribution : "N/A"}</td></tr>`).join("")}</tbody></table>`
           : `<p style="font-size:12px;color:var(--text-secondary);margin:0;">Not available.</p>`;
 
         const warns = pr.warnings || [];
@@ -5179,6 +5265,12 @@
           $("menuToggleBtn").setAttribute("aria-expanded",String(!hidden));
         }
       });
+      {
+        const initHash = (window.location.hash || "").replace(/^#/, "").trim();
+        if (initHash && PAGE_LABELS[initHash]) navigateTo(initHash, false);
+        else navigateTo("home", true);
+      }
+
       loadSavedRuns();
     })();
   </script>
